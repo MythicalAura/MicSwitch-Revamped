@@ -10,8 +10,6 @@ namespace MicSwitch.Modularity
 {
     internal sealed class MicSwitchConfig : IPoeEyeConfigVersioned
     {
-        public static readonly string DiscordInviteLink = @"https://discord.gg/BExRm22";
-        
         public bool StartMinimized { get; set; }
 
         public MMDeviceId MicrophoneLineId { get; set; }
