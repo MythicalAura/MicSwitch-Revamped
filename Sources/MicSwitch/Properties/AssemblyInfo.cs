@@ -9,7 +9,7 @@ using System.Windows;
 // type arguments (e.g. IConfigProvider<MicSwitchConfig>) - see Moq's FAQ.
 [assembly: InternalsVisibleTo("DynamicProxyGenAssembly2")]
 
-[assembly: AssemblyProduct("MicSwitch")]
+[assembly: AssemblyProduct("MicSwitch-Revamped")]
 [assembly: AssemblyVersion("0.0.0.0")]
 [assembly: AssemblyFileVersion("0.0.0.0")]
 [assembly: AssemblyMetadata("SquirrelAwareVersion", "1")]

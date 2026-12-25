@@ -47,7 +47,7 @@ Installers are not published for this fork yet; building from source takes a few
 5. `InitSymlinks.cmd`
 6. `dotnet build Sources/MicSwitch/MicSwitch.csproj`
 
-Run the result: `Sources\bin\MicSwitch.exe`.
+Run the result: `Sources\bin\MicSwitch-Revamped.exe`.
 
 **Requirements:** Windows 10 x64 or later, and the [.NET 10 Desktop Runtime](https://dotnet.microsoft.com/download/dotnet/10.0).
 
@@ -60,11 +60,11 @@ Notes:
 Development builds can run without touching an installed release's configuration:
 
 ```
-MicSwitch.exe -p dev
+MicSwitch-Revamped.exe -p dev
 ```
 
 Any profile other than the defaults (`release`/`debug`) enables isolated mode: configuration
-and logs are stored under `%APPDATA%\MicSwitch\<profile>`, auto-update and "Run at login"
+and logs are stored under `%APPDATA%\MicSwitch-Revamped\<profile>`, auto-update and "Run at login"
 are disabled, and the window title is marked `[ISOLATED:<profile>]`. Only one instance runs
 at a time; close an installed release before testing an isolated build so the two do not
 compete for the global hotkey.
