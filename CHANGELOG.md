@@ -5,10 +5,6 @@ All notable changes to **MicSwitch-Revamped** are documented in this file.
 The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/),
 and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
-> GitHub release notes are published from the section matching the version being
-> tagged. When you bump `AssemblyVersion` in `Sources/MicSwitch/Properties/AssemblyInfo.cs`
-> for a new release, add the matching `## [x.y.z] - YYYY-MM-DD` section here first.
-
 ## [0.1.1] - 2026-12-25
 
 First release of MicSwitch-Revamped.
