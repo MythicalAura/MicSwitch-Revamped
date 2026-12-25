@@ -61,10 +61,6 @@ namespace MicSwitch.Modularity
 
             log.Warn($"Main configuration is obsolete, converting to a newer format: {new {mainConfig.MicrophoneHotkey, mainConfig.MicrophoneHotkeyAlt, mainConfig.SuppressHotkey}}");
             var config = hotkeyConfigProvider.ActualConfig.CloneJson();
-            // Stamp the pre-per-device version explicitly: a missing hotkey config file deserializes
-            // to the current default (Version=2), which would make the v1->v2 migration right after
-            // this one skip and strand the legacy hotkey in the obsolete top-level field
-            config.Version = 1;
             config.Hotkey = new HotkeyConfig()
             {
                 Key = mainConfig.MicrophoneHotkey,
@@ -87,21 +83,28 @@ namespace MicSwitch.Modularity
         }
 
         /// <summary>
-        ///     Migrates hotkey config v1 (single global hotkey slots) into v2 per-device bindings
-        ///     (<see cref="MicSwitchHotkeyConfig.DeviceHotkeys"/>). The legacy top-level slots move into
-        ///     the entry of the currently selected microphone - or the "All devices" entry when the
-        ///     selection is empty or already "All devices" - so existing setups keep behaving exactly
-        ///     as before the upgrade.
+        ///     Migrates the obsolete top-level hotkey slots of <see cref="MicSwitchHotkeyConfig"/>
+        ///     into the per-device bindings (<see cref="MicSwitchHotkeyConfig.DeviceHotkeys"/>). The
+        ///     legacy slots move into the entry of the currently selected microphone - or the
+        ///     "All devices" entry when the selection is empty or already "All devices" - so existing
+        ///     setups keep behaving exactly as before the upgrade. Gated on the presence of the
+        ///     legacy fields (not on the config version: bumping the version without a registered
+        ///     converter would make <c>PoeConfigConverter</c> drop the file's data entirely).
         /// </summary>
         internal static void ActualizePerDeviceHotkeyConfig(IFluentLog log, IConfigProvider<MicSwitchConfig> mainConfigProvider, IConfigProvider<MicSwitchHotkeyConfig> hotkeyConfigProvider)
         {
             log.Debug($"Actualizing per-device hotkey bindings of {hotkeyConfigProvider}");
 
             var config = hotkeyConfigProvider.ActualConfig.CloneJson();
-            if (config.Version >= 2)
+            if (config.Hotkey == null &&
+                config.HotkeyForToggle == null &&
+                config.HotkeyForMute == null &&
+                config.HotkeyForUnmute == null &&
+                config.HotkeyForPushToTalk == null &&
+                config.HotkeyForPushToMute == null)
             {
                 // Do not rewrite the config file on every startup when there is nothing to migrate
-                log.Debug("Hotkey configuration is up-to-date");
+                log.Debug("Hotkey configuration has no legacy top-level bindings, nothing to migrate");
                 return;
             }
 
@@ -111,7 +114,7 @@ namespace MicSwitch.Modularity
                 ? MMDeviceId.All.LineId
                 : selected.LineId;
 
-            log.Warn($"Hotkey configuration is obsolete (v{config.Version}), moving its top-level hotkeys into the per-device bindings of '{targetKey}'");
+            log.Warn($"Hotkey configuration carries legacy top-level bindings, moving them into the per-device bindings of '{targetKey}'");
 
             // hand-edited configs may carry an explicit null: treat it as empty
             config.DeviceHotkeys ??= new Dictionary<string, DeviceHotkeyBindings>();
@@ -153,7 +156,6 @@ namespace MicSwitch.Modularity
             config.HotkeyForUnmute = null;
             config.HotkeyForPushToTalk = null;
             config.HotkeyForPushToMute = null;
-            config.Version = 2;
 
             hotkeyConfigProvider.Save(config);
             log.Debug("Hotkey configuration updated successfully");

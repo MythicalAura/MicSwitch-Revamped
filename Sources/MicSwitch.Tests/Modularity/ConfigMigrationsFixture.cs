@@ -183,7 +183,7 @@ namespace MicSwitch.Tests.Modularity
             ConfigMigrations.ActualizePerDeviceHotkeyConfig(log, mainProvider.Object, hotkeyProvider.Object);
 
             hotkeyProvider.Verify(x => x.Save(It.Is<MicSwitchHotkeyConfig>(c =>
-                c.Version == 2 &&
+                c.Version == 1 &&
                 c.Hotkey == null &&
                 c.HotkeyForToggle == null &&
                 c.DeviceHotkeys.Count == 1 &&
@@ -207,16 +207,19 @@ namespace MicSwitch.Tests.Modularity
             ConfigMigrations.ActualizePerDeviceHotkeyConfig(log, mainProvider.Object, hotkeyProvider.Object);
 
             hotkeyProvider.Verify(x => x.Save(It.Is<MicSwitchHotkeyConfig>(c =>
-                c.Version == 2 &&
+                c.Version == 1 &&
                 c.DeviceHotkeys.ContainsKey(MMDeviceId.All.LineId) &&
                 c.DeviceHotkeys[MMDeviceId.All.LineId].Hotkey.Key == "M")), Times.Once);
         }
 
         [Test]
-        public void ShouldNotMigratePerDeviceHotkeysWhenAlreadyVersion2()
+        public void ShouldNotMigratePerDeviceHotkeysWhenTopLevelSlotsAreEmpty()
         {
+            // The migration is gated on the legacy top-level slots (not on the config version:
+            // bumping it without a registered converter would make PoeConfigConverter drop the
+            // file's data entirely)
             var mainProvider = CreateProvider(new MicSwitchConfig());
-            var hotkeyProvider = CreateProvider(new MicSwitchHotkeyConfig()); // Version defaults to 2
+            var hotkeyProvider = CreateProvider(new MicSwitchHotkeyConfig());
 
             ConfigMigrations.ActualizePerDeviceHotkeyConfig(log, mainProvider.Object, hotkeyProvider.Object);
 
@@ -224,11 +227,24 @@ namespace MicSwitch.Tests.Modularity
         }
 
         [Test]
-        public void ShouldChainV0ToV2MigrationWhenHotkeyConfigFileIsMissing()
+        public void ShouldNotRemigrateWhenBindingsAlreadyPerDevice()
         {
-            // Regression: with no hotkey config file yet, the v0->v1 migration used to save the
-            // config with the current default Version (2), which made the v1->v2 migration skip
-            // and stranded the legacy hotkey in the obsolete top-level field (silently disabled)
+            // A migrated config (top-level slots cleared, per-device bindings present) stays untouched
+            var mainProvider = CreateProvider(new MicSwitchConfig());
+            var hotkeyConfig = new MicSwitchHotkeyConfig();
+            hotkeyConfig.DeviceHotkeys["line-1"] = new DeviceHotkeyBindings { Hotkey = new HotkeyConfig { Key = "M" } };
+            var hotkeyProvider = CreateProvider(hotkeyConfig);
+
+            ConfigMigrations.ActualizePerDeviceHotkeyConfig(log, mainProvider.Object, hotkeyProvider.Object);
+
+            hotkeyProvider.Verify(x => x.Save(It.IsAny<MicSwitchHotkeyConfig>()), Times.Never);
+        }
+
+        [Test]
+        public void ShouldChainLegacyHotkeyMigrationsWhenHotkeyConfigFileIsMissing()
+        {
+            // Regression: with no hotkey config file yet, the legacy main-config hotkeys used to be
+            // stranded in the obsolete top-level field (the per-device migration skipped them)
             var mainConfig = new MicSwitchConfig
             {
                 MicrophoneHotkey = "F13",
@@ -239,23 +255,21 @@ namespace MicSwitch.Tests.Modularity
 
             var hotkeyProvider = new Mock<IConfigProvider<MicSwitchHotkeyConfig>>();
             hotkeyProvider.SetupGet(x => x.ActualConfig).Returns(new MicSwitchHotkeyConfig());
-            MicSwitchHotkeyConfig savedByV0ToV1 = null;
+            MicSwitchHotkeyConfig savedByLegacyMigration = null;
             hotkeyProvider
                 .Setup(x => x.Save(It.IsAny<MicSwitchHotkeyConfig>()))
-                .Callback<MicSwitchHotkeyConfig>(c => savedByV0ToV1 = c);
+                .Callback<MicSwitchHotkeyConfig>(c => savedByLegacyMigration = c);
 
             ConfigMigrations.ActualizeHotkeyConfig(log, mainProvider.Object, hotkeyProvider.Object);
 
-            Assert.That(savedByV0ToV1, Is.Not.Null);
-            Assert.That(savedByV0ToV1.Version, Is.EqualTo(1));
-            Assert.That(savedByV0ToV1.Hotkey.Key, Is.EqualTo("F13"));
+            Assert.That(savedByLegacyMigration, Is.Not.Null);
+            Assert.That(savedByLegacyMigration.Hotkey.Key, Is.EqualTo("F13"));
 
-            // the v1->v2 migration now picks up exactly what was just saved
-            var migratedProvider = CreateProvider(savedByV0ToV1);
+            // the per-device migration now picks up exactly what was just saved
+            var migratedProvider = CreateProvider(savedByLegacyMigration);
             ConfigMigrations.ActualizePerDeviceHotkeyConfig(log, mainProvider.Object, migratedProvider.Object);
 
             migratedProvider.Verify(x => x.Save(It.Is<MicSwitchHotkeyConfig>(c =>
-                c.Version == 2 &&
                 c.Hotkey == null &&
                 c.DeviceHotkeys.ContainsKey("line-1") &&
                 c.DeviceHotkeys["line-1"].Hotkey.Key == "F13")), Times.Once);
