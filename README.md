@@ -1,6 +1,8 @@
 ![](https://img.shields.io/github/release-date/iXab3r/MicSwitch.svg) ![](https://img.shields.io/github/downloads/iXab3r/MicSwitch/total.svg) ![](https://img.shields.io/github/last-commit/iXab3r/MicSwitch.svg)
 [![Discord Chat](https://img.shields.io/discord/513749321162686471.svg)](https://discord.gg/BExRm22)  
 
+> **Note:** this repository is an unofficial fork of [iXab3r/MicSwitch](https://github.com/iXab3r/MicSwitch) (archived). The upstream project carries no license; see [LICENSE](LICENSE) for provenance and licensing details.
+
 # Intro
 There are dozens of different audio chat apps like Discord, TeamSpeak, Ventrilo, Skype, in-game audio chats, etc. And all of them have DIFFERENT ways of handling push-to-talk and always-on microphone functionality. I bet many of you know how distracting it could be when someone forgets to turn off a microphone. I will try to explain what I mean using a feature matrix.
 
@@ -55,15 +57,15 @@ Also it supports configurable mute/unmute sounds(similar to TeamSpeak/Ventrilo) 
 * I am usually using [Jetbrains Rider](https://www.jetbrains.com/rider/ "Jetbrains Rider") so there MAY be some issues if you are using Microsoft Visual Studio, although I am trying to keep things compatible
 
 ### Build from command line
-1. git clone https://github.com/iXab3r/MicSwitch.git
-2. cd MicSwitch
-3. remove submodule DeploymentTools - MicSwitch's installer built and oublished as a part of another project and it's not included into this repository
-4. git submodule init 
-5. git submodule update --checkout
-6. InitSymlinks.cmd
-7. dotnet build Sources/MicSwitch
+1. git clone https://github.com/MythicalAura/MicSwitch-Revamped.git
+2. cd MicSwitch-Revamped
+3. git submodule update --init
+4. InitSymlinks.cmd
+5. dotnet build Sources/MicSwitch/MicSwitch.csproj
 
-That's it. Portable version will be in **bin** folder. Framework-dependent version
+That's it. The build output is a framework-dependent .NET application in the **Sources\bin** folder — run `Sources\bin\MicSwitch.exe`.
+
+**Requirements:** Windows 10 x64 or newer (the app is built against Windows 10 SDK build 20348) and the [.NET 6 Desktop Runtime](https://dotnet.microsoft.com/download/dotnet/6.0). Debug builds run unelevated (`asInvoker`) so development and isolated testing never trigger a UAC prompt; Release builds keep the elevated manifest so "Run at login" works.
 
 ## Linux/MacOS Support ?
 Probably not going to happen in the nearest future because in it's core MicSwitch is a WPF application, technology that Microsoft does not want to port at all.
