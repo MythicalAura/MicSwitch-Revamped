@@ -69,7 +69,7 @@ namespace MicSwitch.MainWindow.ViewModels
             IRandomNumberGenerator rng,
             [Dependency(WellKnownSchedulers.UI)] IScheduler uiScheduler)
         {
-            Title = $"{(appArguments.IsDebugMode ? "[D]" : string.Empty)}{(appArguments.IsIsolated() ? $"[ISOLATED:{appArguments.Profile}]" : string.Empty)} {appArguments.AppName} v{FormatVersion(appArguments.Version)}";
+            Title = $"{(appArguments.IsDebugMode ? "[D] " : string.Empty)}{(appArguments.IsIsolated() ? $"[ISOLATED:{appArguments.Profile}] " : string.Empty)}{appArguments.AppName} v{FormatVersion(appArguments.Version)}";
 
             this.appArguments = appArguments;
             this.applicationAccessor = applicationAccessor;
