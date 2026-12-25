@@ -26,7 +26,7 @@ namespace MicSwitch.MainWindow.Models
 
             this.WhenAnyValue(x => x.MicrophoneImage)
                 .Select(x => x as BitmapSource)
-                .SelectSafeOrDefault(x => x == null ? default : Icon.FromHandle(x.ToBitmap().GetHicon()))
+                .SelectSafeOrDefault(x => x.ToIcon())
                 .DisposePrevious()
                 .SubscribeSafe(x => MicrophoneImageAsIcon = x, Log.HandleUiException)
                 .AddTo(Anchors);

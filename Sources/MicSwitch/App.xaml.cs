@@ -189,10 +189,14 @@ namespace MicSwitch
                     On = config.Notification.Value.Off
                 };
                 config.Notification = null;
+                mainConfigProvider.Save(config);
+                Log.Debug("Config format updated successfully");
             }
-
-            mainConfigProvider.Save(config);
-            Log.Debug("Config format updated successfully");
+            else
+            {
+                // Do not rewrite the config file on every startup when there is nothing to migrate
+                Log.Debug("Main configuration is up-to-date");
+            }
         }
 
         private void ActualizeConfig(IConfigProvider<MicSwitchConfig> mainConfigProvider, IConfigProvider<MicSwitchHotkeyConfig> hotkeyConfigProvider)
