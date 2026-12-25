@@ -139,6 +139,10 @@ namespace MicSwitch.MainWindow.ViewModels
                     AudioSelectorWhenUnmuted.ObservableForProperty(x => x.SelectedValue, skipInitial: true).ToUnit(),
                     this.ObservableForProperty(x => x.AudioNotificationVolume, skipInitial: true).ToUnit())
                 .Throttle(ConfigThrottlingTimeout)
+                // On the UI scheduler like every other config pipeline: the save cascades
+                // synchronously through the config provider's events, and a worker-thread save
+                // racing the other pipelines interleaved its stale clone with newer writes
+                .ObserveOn(uiScheduler)
                 .SubscribeSafe(() => SaveDeviceNotifications(), Log.HandleUiException)
                 .AddTo(Anchors);
 
