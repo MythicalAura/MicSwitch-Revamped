@@ -1,0 +1,16 @@
+<?xml version="1.0" encoding="utf-8"?>
+<assembly manifestVersion="1.0" xmlns="urn:schemas-microsoft-com:asm.v1">
+  <assemblyIdentity version="1.0.0.0" name="MicSwitch"/>
+  <trustInfo xmlns="urn:schemas-microsoft-com:asm.v2">
+    <security>
+      <requestedPrivileges xmlns="urn:schemas-microsoft-com:asm.v3">
+        <!-- Debug builds run unelevated (asInvoker) so that starting and stopping the app during
+             development and isolated testing does not trigger UAC consent prompts, and so a
+             non-elevated shell can terminate the process. The Release build keeps
+             "highestAvailable" because "Run at login" registers a scheduled task, which
+             requires administrative privileges. -->
+        <requestedExecutionLevel level="asInvoker" uiAccess="false" />
+      </requestedPrivileges>
+    </security>
+  </trustInfo>
+</assembly>

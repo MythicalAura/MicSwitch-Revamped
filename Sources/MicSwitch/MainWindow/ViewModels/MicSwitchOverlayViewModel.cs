@@ -133,12 +133,12 @@ namespace MicSwitch.MainWindow.ViewModels
             
             var showOutputIconSource = this.WhenAnyValue(x => x.OutputDeviceController.Volume, x => x.OutputDeviceController.Mute);
 
-            showOutputIconSource.Subscribe(_ => ShowOutputIcon = true).AddTo(Anchors);
+            showOutputIconSource.SubscribeSafe(_ => ShowOutputIcon = true, Log.HandleUiException).AddTo(Anchors);
 
             Observable.Merge(
                     showOutputIconSource.Select(x => Observable.Timer(TimeSpan.FromSeconds(2))).Switch().ToUnit(),
                     this.WhenAnyValue(x => x.MicrophoneMute).ToUnit())
-                .Subscribe(_ => ShowOutputIcon = false)
+                .SubscribeSafe(_ => ShowOutputIcon = false, Log.HandleUiException)
                 .AddTo(Anchors);
             
             Binder.Attach(this).AddTo(Anchors);

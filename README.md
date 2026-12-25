@@ -76,6 +76,23 @@ Meanwhile you could take a look at
 ### Linux
 ???
 
+## Isolated testing mode
+
+You can run a development build without touching an installed release's configuration:
+
+```
+MicSwitch.exe -p dev
+```
+
+Any profile other than the defaults (`release`/`debug`) enables *isolated mode*:
+- Configuration and logs are stored in `%APPDATA%\MicSwitch\<profile>` (custom profiles skip the legacy config migration)
+- Auto-update and "Run at login" are disabled (the updater would otherwise target the installed application)
+- The window title is marked with `[ISOLATED:<profile>]`
+
+Only one instance of MicSwitch runs at a time: launching a second copy — even with a different profile — shows an "already running" notice instead of starting a duplicate. When testing an isolated build, close the installed app first so the two don't compete for the global mute hotkey.
+
+Optionally, config can be made fully portable: place `config.cfg` in `<application directory>\<profile>\` and the app will prefer that file over `%APPDATA%`.
+
 ## Contacts
 - Feel free to contact me via PM in Discord *Xab3r#3780* or [Reddit](https://www.reddit.com/user/Xab3r) 
 - [Discord chat](https://discord.gg/BExRm22 "Discord chat")

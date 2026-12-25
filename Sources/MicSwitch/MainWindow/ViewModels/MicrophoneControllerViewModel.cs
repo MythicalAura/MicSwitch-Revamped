@@ -82,19 +82,19 @@ internal sealed class MicrophoneControllerViewModel : MediaControllerBase<MicSwi
             .AddTo(Anchors);
 
         hotkeyConfigProvider.ListenTo(x => x.MuteMode)
-            .Subscribe(x =>
+            .SubscribeSafe(x =>
             {
                 Log.Debug($"Mute mode loaded from config: {x}");
                 MuteMode = x;
-            })
+            }, Log.HandleException)
             .AddTo(Anchors);
 
         hotkeyConfigProvider.ListenTo(x => x.EnableAdvancedHotkeys)
-            .Subscribe(x => IsEnabled = x)
+            .SubscribeSafe(x => IsEnabled = x, Log.HandleException)
             .AddTo(Anchors);
 
         hotkeyConfigProvider.ListenTo(x => x.InitialMicrophoneState)
-            .Subscribe(x => InitialMicrophoneState = x)
+            .SubscribeSafe(x => InitialMicrophoneState = x, Log.HandleException)
             .AddTo(Anchors);
 
         configProvider.ListenTo(x => x.VolumeControlEnabled)
@@ -212,7 +212,7 @@ internal sealed class MicrophoneControllerViewModel : MediaControllerBase<MicSwi
                 
                 Log.Debug(() => $"Propagating Mute state from previous controller {x.Previous}: {x.Previous.Mute}");
                 x.Current.Mute = x.Previous.Mute;
-            })
+            }, Log.HandleUiException)
             .AddTo(Anchors);
         Binder.Attach(this).AddTo(Anchors);
     }

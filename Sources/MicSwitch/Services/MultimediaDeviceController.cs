@@ -66,7 +66,7 @@ namespace MicSwitch.Services
                     Volume = null;
                     Mute = null;
                     MixerControl = x;
-                })
+                }, Log.HandleException)
                 .AddTo(Anchors);
             
             Binder.Attach(this).AddTo(Anchors);
@@ -82,7 +82,18 @@ namespace MicSwitch.Services
         [DoNotNotify]
         public float? Volume
         {
-            get => MixerControl?.AudioEndpointVolume?.MasterVolumeLevelScalar;
+            get
+            {
+                try
+                {
+                    return MixerControl?.AudioEndpointVolume?.MasterVolumeLevelScalar;
+                }
+                catch (Exception ex)
+                {
+                    Log.WithSuffix(DeviceId).Warn("Failed to read Volume from the device (device might be disconnected)", ex);
+                    return null;
+                }
+            }
             set
             {
                 if (value == null || value.Equals(Volume))
@@ -110,7 +121,18 @@ namespace MicSwitch.Services
         [DoNotNotify]
         public bool? Mute
         {
-            get => MixerControl?.AudioEndpointVolume?.Mute;
+            get
+            {
+                try
+                {
+                    return MixerControl?.AudioEndpointVolume?.Mute;
+                }
+                catch (Exception ex)
+                {
+                    Log.WithSuffix(DeviceId).Warn("Failed to read Mute state from the device (device might be disconnected)", ex);
+                    return null;
+                }
+            }
             set
             {
                 if (value == null || value.Equals(Mute))

@@ -29,7 +29,7 @@ namespace MicSwitch.MainWindow.ViewModels
 
             hotkeyConfigProvider.ListenTo(x => x.IsEnabled)
                 .ObserveOn(uiScheduler)
-                .Subscribe(x => IsEnabled = x)
+                .SubscribeSafe(x => IsEnabled = x, Log.HandleException)
                 .AddTo(Anchors);
 
             PrepareTracker(HotkeyMode.Click, HotkeyToggleMute)

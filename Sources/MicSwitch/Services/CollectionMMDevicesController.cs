@@ -97,7 +97,7 @@ namespace MicSwitch.Services
             }
             catch (Exception e)
             {
-                log.Warn($"Failed to set Volume to {value}, device: {deviceController}");
+                log.Warn($"Failed to set Volume to {value}, device: {deviceController}", e);
             }
         }
         
@@ -110,7 +110,7 @@ namespace MicSwitch.Services
             }
             catch (Exception e)
             {
-                log.Warn($"Failed to set Mute to {value}, device: {deviceController}");
+                log.Warn($"Failed to set Mute to {value}, device: {deviceController}", e);
             }
         }
     }
