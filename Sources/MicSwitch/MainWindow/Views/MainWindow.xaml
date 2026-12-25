@@ -472,10 +472,10 @@
 
     <mah:MetroWindow.RightWindowCommands>
         <mah:WindowCommands ShowSeparators="True">
-            <StackPanel Orientation="Horizontal" ToolTip="Application is running without Administrator privileges, not all features may work correctly, e.g. global hotkeys"
-                        Visibility="{Binding IsElevated, Converter={StaticResource TrueToCollapsedFalseToVisibleConverter}}">
-                <materialDesign:PackIcon VerticalAlignment="Center" Kind="ShieldWarning" />
-                <TextBlock Margin="2.5,0,0,0" Text="USER-MODE" />
+            <StackPanel Orientation="Horizontal" ToolTip="Debug build - runs without Administrator privileges, so some features may not work correctly, e.g. global hotkeys"
+                        Visibility="{Binding IsDebugBuild, Converter={StaticResource TrueToVisibleFalseToCollapsedConverter}}">
+                <materialDesign:PackIcon VerticalAlignment="Center" Kind="Bug" />
+                <TextBlock Margin="2.5,0,0,0" Text="DEBUG" />
             </StackPanel>
             <StackPanel Orientation="Horizontal">
                 <eye:CachedContentControl Content="{Binding ErrorMonitor}"/>

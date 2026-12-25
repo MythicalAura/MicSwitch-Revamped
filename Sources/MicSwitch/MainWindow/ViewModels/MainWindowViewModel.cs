@@ -283,6 +283,25 @@ namespace MicSwitch.MainWindow.ViewModels
         public bool IsElevated => appArguments.IsElevated;
 
         /// <summary>
+        ///     True for debug builds (Debug configuration): the title-bar badge marks the run as a
+        ///     development build. Debug builds run unelevated by design (asInvoker manifest), so
+        ///     the badge tooltip also carries the "not all features may work" caveat the old
+        ///     USER-MODE badge had. Note: appArguments.IsDebugMode is profile-based (-d / -p debug)
+        ///     and says nothing about the build configuration, so the badge must not use it
+        /// </summary>
+        public bool IsDebugBuild
+        {
+            get
+            {
+#if DEBUG
+                return true;
+#else
+                return false;
+#endif
+            }
+        }
+
+        /// <summary>
         ///     True when the application runs with a custom profile (-p &lt;name&gt;): autostart registration and
         ///     auto-updater are disabled, so the UI elements related to them must be greyed out
         /// </summary>
