@@ -60,10 +60,13 @@ Also it supports configurable mute/unmute sounds(similar to TeamSpeak/Ventrilo) 
 1. git clone https://github.com/MythicalAura/MicSwitch-Revamped.git
 2. cd MicSwitch-Revamped
 3. git submodule update --init
-4. InitSymlinks.cmd
-5. dotnet build Sources/MicSwitch/MicSwitch.csproj
+4. powershell -ExecutionPolicy Bypass -File PatchPropertyBinder.ps1
+5. InitSymlinks.cmd
+6. dotnet build Sources/MicSwitch/MicSwitch.csproj
 
 That's it. The build output is a framework-dependent .NET application in the **Sources\bin** folder — run `Sources\bin\MicSwitch.exe`.
+
+Step 4 fixes a build bug in the PropertyBinder submodule (the upstream fix can't be pushed there); the script is idempotent and explains itself. The same script runs automatically in CI (`.github/workflows/build.yml`).
 
 **Requirements:** Windows 10 x64 or newer (the app is built against Windows 10 SDK build 20348) and the [.NET 6 Desktop Runtime](https://dotnet.microsoft.com/download/dotnet/6.0). Debug builds run unelevated (`asInvoker`) so development and isolated testing never trigger a UAC prompt; Release builds keep the elevated manifest so "Run at login" works.
 

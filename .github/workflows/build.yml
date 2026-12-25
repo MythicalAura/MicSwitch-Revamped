@@ -1,0 +1,56 @@
+name: Build
+
+on:
+  push:
+    branches: [master]
+  pull_request:
+    branches: [master]
+  workflow_dispatch:
+
+concurrency:
+  group: ${{ github.workflow }}-${{ github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  build:
+    name: Build and test (windows)
+    runs-on: windows-latest
+    steps:
+      - name: Checkout (with submodules)
+        uses: actions/checkout@v4
+        with:
+          submodules: true
+
+      # The app targets net6-windows10.0.20348.0. The .NET 10 SDK builds that TFM
+      # fine (the NETSDK1138 "EOL framework" warning is expected until the
+      # target-framework migration, plan item 12).
+      - name: Setup .NET SDK
+        uses: actions/setup-dotnet@v4
+        with:
+          dotnet-version: '10.0.x'
+
+      # The repo links submodule projects into Sources/ via directory junctions
+      # (junctions, unlike symlinks, need no admin rights).
+      - name: Create submodule junctions
+        shell: cmd
+        run: InitSymlinks.cmd
+
+      # iXab3r/PropertyBinder gates Lokad.ILPack on a condition that is never true
+      # at MSBuild evaluation time, so a clean checkout fails to build (CS0246).
+      # The fix cannot be pushed upstream; apply it here. See the script header.
+      - name: Patch PropertyBinder submodule build bug
+        shell: pwsh
+        run: ./PatchPropertyBinder.ps1
+
+      - name: Build (MicSwitch)
+        run: dotnet build Sources/MicSwitch/MicSwitch.csproj -c Debug --nologo
+
+      # MicSwitch.Tests currently has zero tests (real tests arrive with plan
+      # item 14). DOTNET_ROLL_FORWARD lets the net6 testhost run on the .NET 10
+      # runtime, which is all the runner has. PoeShared.Tests and
+      # PropertyBinder.Tests are deliberately excluded - see issue #11 for the
+      # reasons and the plan to repair them.
+      - name: Test (MicSwitch.Tests)
+        env:
+          DOTNET_ROLL_FORWARD: LatestMajor
+        run: dotnet test Sources/MicSwitch.Tests/MicSwitch.Tests.csproj -c Debug --nologo
