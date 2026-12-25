@@ -1,5 +1,6 @@
 ﻿using AutoCompleteTextBox.Editors;
 using MicSwitch.MainWindow.Models;
+using Newtonsoft.Json;
 using MicSwitch.Modularity;
 using MicSwitch.Services;
 using NAudio.CoreAudioApi;
@@ -19,6 +20,9 @@ internal sealed class MicrophoneControllerViewModel : MediaControllerBase<MicSwi
     // Guards the save path while the editors are being reloaded after a device switch or a config save,
     // so reloading never feeds back into a config write
     private bool reloadingHotkeys;
+
+    // Same guard for the mute mode / initial state editors
+    private bool reloadingDeviceMode;
 
     public MicrophoneControllerViewModel(
         IMMCaptureDeviceProvider deviceProvider,
@@ -72,23 +76,21 @@ internal sealed class MicrophoneControllerViewModel : MediaControllerBase<MicSwi
             .SubscribeSafe(() => SaveDeviceHotkeyBindings(), Log.HandleUiException)
             .AddTo(Anchors);
 
-        hotkeyConfigProvider.ListenTo(x => x.MuteMode)
+        // The mute mode and initial state editors show the selected device's effective values:
+        // reload on device switch and on config changes (the listenables replay, so the initial
+        // state arrives too)
+        Observable.Merge(
+                this.ObservableForProperty(x => x.DeviceId, skipInitial: true).ToUnit(),
+                hotkeyConfigProvider.ListenTo(x => x.MuteMode).ToUnit(),
+                hotkeyConfigProvider.ListenTo(x => x.InitialMicrophoneState).ToUnit(),
+                hotkeyConfigProvider.ListenTo(x => x.DeviceHotkeys).ToUnit())
             .ObserveOn(uiScheduler)
-            .SubscribeSafe(x =>
-            {
-                Log.Debug($"Mute mode loaded from config: {x}");
-                MuteMode = x;
-            }, Log.HandleException)
+            .SubscribeSafe(_ => ReloadDeviceModeSettings(), Log.HandleUiException)
             .AddTo(Anchors);
 
         hotkeyConfigProvider.ListenTo(x => x.EnableAdvancedHotkeys)
             .ObserveOn(uiScheduler)
             .SubscribeSafe(x => IsEnabled = x, Log.HandleException)
-            .AddTo(Anchors);
-
-        hotkeyConfigProvider.ListenTo(x => x.InitialMicrophoneState)
-            .ObserveOn(uiScheduler)
-            .SubscribeSafe(x => InitialMicrophoneState = x, Log.HandleException)
             .AddTo(Anchors);
 
         configProvider.ListenTo(x => x.VolumeControlEnabled)
@@ -127,14 +129,7 @@ internal sealed class MicrophoneControllerViewModel : MediaControllerBase<MicSwi
                 this.ObservableForProperty(x => x.InitialMicrophoneState, skipInitial: true).ToUnit())
             .Throttle(ConfigThrottlingTimeout)
             .ObserveOn(uiScheduler)
-            .SubscribeSafe(() =>
-            {
-                var hotkeyConfig = hotkeyConfigProvider.ActualConfig.CloneJson();
-                hotkeyConfig.MuteMode = MuteMode;
-                hotkeyConfig.EnableAdvancedHotkeys = IsEnabled;
-                hotkeyConfig.InitialMicrophoneState = InitialMicrophoneState;
-                hotkeyConfigProvider.Save(hotkeyConfig);
-            }, Log.HandleUiException)
+            .SubscribeSafe(() => SaveDeviceModeSettings(), Log.HandleUiException)
             .AddTo(Anchors);
 
         Observable.Merge(
@@ -261,7 +256,10 @@ internal sealed class MicrophoneControllerViewModel : MediaControllerBase<MicSwi
         // unbound devices would accumulate inert all-"None" entries (and phantom "(disconnected)"
         // combo suggestions later on)
         var anyBound = hotkeySlots.Any(
-            slot => slot.Editor.Key is { IsEmpty: false } || slot.Editor.AlternativeKey is { IsEmpty: false });
+            slot => slot.Editor.Key is { IsEmpty: false } || slot.Editor.AlternativeKey is { IsEmpty: false } ||
+                    // Suppress/ignore-modifiers are per-device settings as well: a slot without a
+                    // gesture but with non-default flags must still be persisted
+                    !slot.Editor.SuppressKey || slot.Editor.IgnoreModifiers);
 
         var config = hotkeyConfigProvider.ActualConfig.CloneJson();
         var bindings = config.DeviceHotkeys ??= new Dictionary<string, DeviceHotkeyBindings>();
@@ -297,6 +295,88 @@ internal sealed class MicrophoneControllerViewModel : MediaControllerBase<MicSwi
         hotkeyConfigProvider.Save(config);
         ReloadDeviceHotkeyEditors();
         Log.Info("All per-device hotkey bindings were reset");
+    }
+
+    /// <summary>
+    ///     Loads the selected device's effective mute mode and initial state (its own overrides or
+    ///     the global defaults) into the editors
+    /// </summary>
+    private void ReloadDeviceModeSettings()
+    {
+        reloadingDeviceMode = true;
+        try
+        {
+            var config = hotkeyConfigProvider.ActualConfig;
+            var muteMode = DeviceModePolicy.GetMuteMode(config, DeviceId.LineId);
+            var initialState = DeviceModePolicy.GetInitialMicrophoneState(config, DeviceId.LineId);
+            Log.Debug($"Applying mute mode/initial state for '{DeviceId}' (global defaults: {DeviceModePolicy.IsGlobalTarget(DeviceId.LineId)}): mode={muteMode}, state={initialState}");
+            MuteMode = muteMode;
+            InitialMicrophoneState = initialState;
+        }
+        finally
+        {
+            reloadingDeviceMode = false;
+        }
+    }
+
+    /// <summary>
+    ///     Persists the mute mode and initial state currently shown in the UI: the selected
+    ///     device's own overrides, or the global values when the selection is empty / "All devices".
+    ///     Overrides equal to the global values are not stored (null means "use the global").
+    /// </summary>
+    private void SaveDeviceModeSettings()
+    {
+        if (reloadingDeviceMode)
+        {
+            // The values were just applied from the config itself - nothing was changed by the user
+            Log.Debug("Mute mode/initial state reload is in progress, skipping save");
+            return;
+        }
+
+        var hotkeyConfig = hotkeyConfigProvider.ActualConfig.CloneJson();
+        if (DeviceModePolicy.IsGlobalTarget(DeviceId.LineId))
+        {
+            hotkeyConfig.MuteMode = MuteMode;
+            hotkeyConfig.InitialMicrophoneState = InitialMicrophoneState;
+        }
+        else
+        {
+            var bindings = hotkeyConfig.DeviceHotkeys ??= new Dictionary<string, DeviceHotkeyBindings>();
+            var hasEntry = bindings.TryGetValue(DeviceId.LineId, out var entry);
+            var muteOverride = MuteMode == hotkeyConfig.MuteMode ? (MuteMode?) null : MuteMode;
+            var stateOverride = InitialMicrophoneState == hotkeyConfig.InitialMicrophoneState ? (MicrophoneState?) null : InitialMicrophoneState;
+            if (hasEntry)
+            {
+                entry.MuteMode = muteOverride;
+                entry.InitialMicrophoneState = stateOverride;
+                if (muteOverride == null && stateOverride == null && !HasGestureBindings(entry))
+                {
+                    // Nothing left worth storing: drop the entry instead of keeping an inert record
+                    bindings.Remove(DeviceId.LineId);
+                }
+            }
+            else if (muteOverride != null || stateOverride != null)
+            {
+                bindings[DeviceId.LineId] = new DeviceHotkeyBindings { MuteMode = muteOverride, InitialMicrophoneState = stateOverride };
+            }
+        }
+
+        hotkeyConfig.EnableAdvancedHotkeys = IsEnabled;
+        if (JsonConvert.SerializeObject(hotkeyConfig) == JsonConvert.SerializeObject(hotkeyConfigProvider.ActualConfig))
+        {
+            // The values were applied from the config itself (e.g. a device switch reload) -
+            // skip the redundant write and any resulting feedback loop
+            Log.Debug("Mute mode/initial state are unchanged, skipping save");
+            return;
+        }
+
+        hotkeyConfigProvider.Save(hotkeyConfig);
+    }
+
+    private static bool HasGestureBindings(DeviceHotkeyBindings entry)
+    {
+        return new[] { entry.Hotkey, entry.HotkeyForToggle, entry.HotkeyForMute, entry.HotkeyForUnmute, entry.HotkeyForPushToTalk, entry.HotkeyForPushToMute }
+            .Any(x => !string.IsNullOrWhiteSpace(x?.Key) || !string.IsNullOrWhiteSpace(x?.AlternativeKey));
     }
 
     private void RefreshSelectableDevices()

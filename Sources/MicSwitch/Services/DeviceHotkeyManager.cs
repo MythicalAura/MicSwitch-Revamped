@@ -147,15 +147,17 @@ namespace MicSwitch.Services
 
             var config = configProvider.ActualConfig;
             var bindings = config.DeviceHotkeys ?? new Dictionary<string, DeviceHotkeyBindings>();
-            var primaryMode = config.MuteMode is MuteMode.PushToTalk or MuteMode.PushToMute
-                ? HotkeyMode.Hold
-                : HotkeyMode.Click;
 
             Log.Debug(() => $"Rebuilding per-device hotkey trackers: {bindings.Count} device binding(s)");
             foreach (var binding in bindings)
             {
                 var lineId = binding.Key;
                 var slots = binding.Value ?? new DeviceHotkeyBindings();
+
+                // The primary slot follows the device's own mute mode (toggle / push-to-talk / push-to-mute)
+                var primaryMode = DeviceModePolicy.GetMuteMode(config, lineId) is MuteMode.PushToTalk or MuteMode.PushToMute
+                    ? HotkeyMode.Hold
+                    : HotkeyMode.Click;
 
                 // The primary slot always tracks the gesture; the former single-device code only
                 // processed it while the app window was in the background (HandleApplicationKeys=false)
@@ -229,7 +231,7 @@ namespace MicSwitch.Services
 
         private void ApplyPrimary(string lineId, bool isActive)
         {
-            var muteMode = configProvider.ActualConfig.MuteMode;
+            var muteMode = DeviceModePolicy.GetMuteMode(configProvider.ActualConfig, lineId);
             foreach (var controller in ResolveTargets(lineId))
             {
                 var mute = MuteModePolicy.GetHotkeyMute(muteMode, isActive, controller.Mute);

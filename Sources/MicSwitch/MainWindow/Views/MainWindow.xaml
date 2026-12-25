@@ -274,7 +274,8 @@
 
                     <Separator Grid.ColumnSpan="2" />
 
-                    <TextBlock Style="{StaticResource SettingsLabelStyle}" Text="Mute mode:" />
+                    <TextBlock Style="{StaticResource SettingsLabelStyle}" Text="Mute mode:"
+                               ToolTip="Mute mode of the selected microphone. With 'All devices' selected, edits the global default" />
                     <st:StackPanel>
                         <RadioButton
                             VerticalContentAlignment="Center"
@@ -294,6 +295,7 @@
                     </st:StackPanel>
 
                     <TextBlock Style="{StaticResource SettingsLabelStyle}" Text="Initial state:"
+                               ToolTip="Initial microphone state of the selected microphone. With 'All devices' selected, edits the global default"
                                IsEnabled="{Binding MicrophoneController.MuteMode, Converter={StaticResource EqualToTrueConverter}, ConverterParameter={x:Static models:MuteMode.ToggleMute}}" />
                     <st:StackPanel
                         IsEnabled="{Binding MicrophoneController.MuteMode, Converter={StaticResource EqualToTrueConverter}, ConverterParameter={x:Static models:MuteMode.ToggleMute}}">

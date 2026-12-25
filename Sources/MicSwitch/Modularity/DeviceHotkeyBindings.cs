@@ -22,5 +22,15 @@ namespace MicSwitch.Modularity
         public HotkeyConfig HotkeyForPushToTalk { get; set; } = new();
 
         public HotkeyConfig HotkeyForPushToMute { get; set; } = new();
+
+        /// <summary>
+        ///     Per-device override of the global mute mode; null means "use the global value"
+        /// </summary>
+        public MuteMode? MuteMode { get; set; }
+
+        /// <summary>
+        ///     Per-device override of the global initial microphone state; null means "use the global value"
+        /// </summary>
+        public MicrophoneState? InitialMicrophoneState { get; set; }
     }
 }
