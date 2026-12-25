@@ -10,7 +10,6 @@
                  xmlns:i="http://schemas.microsoft.com/expression/2010/interactivity"
                  xmlns:models="clr-namespace:MicSwitch.MainWindow.Models"
                  xmlns:gif="http://wpfanimatedgif.codeplex.com"
-                 xmlns:modularity="clr-namespace:MicSwitch.Modularity"
                  xmlns:st="http://schemas.spicytaco.io/"
                  xmlns:eye="clr-namespace:PoeShared.UI;assembly=PoeShared.Wpf"
                  xmlns:tb="http://www.hardcodet.net/taskbar"
@@ -450,19 +449,6 @@
                                        CommandParameter="{Binding ApplicationUpdater.UpdateSource.Uris[0]}"
                                        ToolTip="{Binding ApplicationUpdater.UpdateSource.Uris[0]}">
                                 <TextBlock Text="{Binding ApplicationUpdater.UpdateSource.Name}" IsHitTestVisible="True" />
-                            </Hyperlink>
-                        </TextBlock>
-                    </st:StackPanel>
-
-                    <TextBlock Style="{StaticResource SettingsLabelStyle}" Text="Contacts:" />
-                    <st:StackPanel>
-                        <TextBlock IsHitTestVisible="True">
-                            <Run Text="Xab3r via " />
-                            <Hyperlink NavigateUri="{Binding Source={x:Static modularity:MicSwitchConfig.DiscordInviteLink}}"
-                                       Command="{Binding ApplicationUpdater.OpenUri}"
-                                       CommandParameter="{x:Static modularity:MicSwitchConfig.DiscordInviteLink}"
-                                       ToolTip="{x:Static modularity:MicSwitchConfig.DiscordInviteLink}">
-                                <TextBlock Text="Discord" IsHitTestVisible="True" />
                             </Hyperlink>
                         </TextBlock>
                     </st:StackPanel>

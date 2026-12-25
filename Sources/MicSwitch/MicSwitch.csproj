@@ -16,9 +16,9 @@
     <ApplicationManifest>MicSwitch.exe.manifest</ApplicationManifest>
     <ApplicationIcon>Resources\microphoneEnabled.ico</ApplicationIcon>
     <Authors>Xab3r</Authors>
-    <PackageProjectUrl>https://github.com/iXab3r/MicSwitch</PackageProjectUrl>
+    <PackageProjectUrl>https://github.com/MythicalAura/MicSwitch-Revamped</PackageProjectUrl>
     <RepositoryType>git</RepositoryType>
-    <RepositoryUrl>https://github.com/iXab3r/MicSwitch</RepositoryUrl>
+    <RepositoryUrl>https://github.com/MythicalAura/MicSwitch-Revamped</RepositoryUrl>
     <SatelliteResourceLanguages>en</SatelliteResourceLanguages>
     <Title>MicSwitch</Title>
   </PropertyGroup>

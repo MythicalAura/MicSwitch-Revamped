@@ -10,7 +10,7 @@ namespace MicSwitch.Prism
             {
                 Uris = new[]
                 {
-                    @"https://github.com/iXab3r/MicSwitch"
+                    @"https://github.com/MythicalAura/MicSwitch-Revamped"
                 },
                 Id = "Github",
                 Name = "GitHub"
