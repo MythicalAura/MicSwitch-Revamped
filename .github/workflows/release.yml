@@ -72,12 +72,16 @@ jobs:
           GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
           TAG: ${{ steps.version.outputs.tag }}
         run: |
-          gh release view $env:TAG *> $null
-          if ($LASTEXITCODE -eq 0) {
-            Write-Host "::error title=Version already released::Release $env:TAG already exists. Bump AssemblyVersion in Sources/MicSwitch/Properties/AssemblyInfo.cs before pushing to main."
+          # Probe with commands that exit 0 on a miss: a handled non-zero native
+          # exit code still fails the pwsh step (the runner propagates the last
+          # native command's exit code), so "gh release view" is not usable here.
+          $tagOnRemote = git ls-remote --tags origin "refs/tags/$env:TAG"
+          $releasedTags = @(gh api "repos/$env:GITHUB_REPOSITORY/releases" --paginate --jq ".[].tag_name")
+          if ($tagOnRemote -or $releasedTags -contains $env:TAG) {
+            Write-Host "::error title=Version already released::Release/tag $env:TAG already exists. Bump AssemblyVersion in Sources/MicSwitch/Properties/AssemblyInfo.cs before pushing to main."
             exit 1
           }
-          Write-Host "No release for $env:TAG yet - proceeding"
+          Write-Host "No release or tag for $env:TAG yet - proceeding"
 
       - name: Download packaging tools (nuget.exe, Squirrel.Windows)
         shell: pwsh
@@ -87,7 +91,10 @@ jobs:
           Expand-Archive squirrel.zip -DestinationPath squirrel-tools -Force
 
       - name: Publish (Release)
-        run: dotnet publish Sources/MicSwitch/MicSwitch.csproj -c Release -o packaging/app --nologo
+        shell: pwsh
+        run: |
+          dotnet publish Sources/MicSwitch/MicSwitch.csproj -c Release -o packaging/app --nologo
+          if ($LASTEXITCODE -ne 0) { throw "dotnet publish failed (exit code $LASTEXITCODE)" }
 
       - name: Write application nuspec
         shell: pwsh
@@ -165,7 +172,10 @@ jobs:
           git config user.name "github-actions[bot]"
           git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
           git tag -a $env:TAG ${{ github.sha }} -m "MicSwitch-Revamped v$env:VERSION"
+          if ($LASTEXITCODE -ne 0) { throw "git tag failed (exit code $LASTEXITCODE)" }
           git push origin "refs/tags/$env:TAG"
+          if ($LASTEXITCODE -ne 0) { throw "pushing the tag failed (exit code $LASTEXITCODE)" }
           $subject = git log -1 --pretty=%s ${{ github.sha }}
           $notes = "Automated release from main: $subject (${{ github.sha }}).`n`nInstall: MicSwitch-RevampedSetup.$env:VERSION.exe (per-user install, no admin rights required). The in-app updater picks up this release once the repository is public."
           gh release create $env:TAG packaging/release/MicSwitch-RevampedSetup.$env:VERSION.exe packaging/release/MicSwitch-Revamped-$env:VERSION-full.nupkg packaging/release/RELEASES --title "MicSwitch-Revamped v$env:VERSION" --notes $notes
+          if ($LASTEXITCODE -ne 0) { throw "gh release create failed (exit code $LASTEXITCODE)" }
