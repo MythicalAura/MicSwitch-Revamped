@@ -70,6 +70,21 @@
                 <Setter Property="Foreground" Value="{StaticResource OverlayBackgroundBrushKey}" />
                 <Setter Property="Background" Value="{StaticResource OverlayForegroundBrushKey}" />
             </Style>
+            <!-- App-side replacement for the PoeShared.Wpf ErrorMonitorView.xaml template: the view
+                 model type is internal to that submodule, so the app cannot re-key a DataType
+                 template for it. An explicit ContentTemplate on the control takes precedence over
+                 the implicit one, and the path-only bindings need no type reference. The only
+                 deliberate difference is the button text ("Report" instead of "Report a problem"). -->
+            <DataTemplate x:Key="ErrorMonitorContentTemplate">
+                <st:StackPanel Orientation="Horizontal">
+                    <eye:ButtonEx Command="{Binding ReportProblemCommand}"
+                                  Icon="&#xf071;"
+                                  Content="Report" />
+                    <eye:ButtonEx Command="{Binding ThrowExceptionCommand}"
+                                  Visibility="{Binding ThrowExceptionCommand, Converter={StaticResource NullToCollapsedConverter}}"
+                                  Content="Throw" />
+                </st:StackPanel>
+            </DataTemplate>
         </eye:SharedResourceDictionary>
     </Window.Resources>
 
@@ -478,7 +493,8 @@
                 <TextBlock Margin="2.5,0,0,0" Text="DEBUG" />
             </StackPanel>
             <StackPanel Orientation="Horizontal">
-                <eye:CachedContentControl Content="{Binding ErrorMonitor}"/>
+                <eye:CachedContentControl Content="{Binding ErrorMonitor}"
+                                          ContentTemplate="{StaticResource ErrorMonitorContentTemplate}"/>
                 <eye:ButtonEx Command="{Binding ApplicationUpdater.CheckForUpdatesCommand}"
                               ToolTip="Check for updates"
                               IsEnabled="{Binding IsIsolatedMode, Converter={StaticResource NotConverter}}"
