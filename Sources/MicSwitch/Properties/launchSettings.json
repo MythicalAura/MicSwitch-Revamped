@@ -1,0 +1,11 @@
+{
+  "profiles": {
+    "Debug": {
+      "commandName": "Project",
+      "commandLineArgs": "-d"
+    },
+    "Release": {
+      "commandName": "Project"
+    }
+  }
+}
