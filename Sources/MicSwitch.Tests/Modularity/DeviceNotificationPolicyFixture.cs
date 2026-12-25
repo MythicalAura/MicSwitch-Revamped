@@ -120,5 +120,44 @@ namespace MicSwitch.Tests.Modularity
             var jitter = new DeviceNotificationSettings { On = "Beep300", Off = "Beep750", Volume = 0.8f + 0.00005f };
             Assert.That(DeviceNotificationPolicy.IsGlobalDefault(jitter, config), Is.True);
         }
+
+        [Test]
+        public void ShouldMirrorGlobalOutputDeviceInGetGlobal()
+        {
+            config.OutputDeviceId = "output-1";
+
+            var global = DeviceNotificationPolicy.GetGlobal(config);
+
+            Assert.That(global.OutputDevice, Is.EqualTo("output-1"));
+        }
+
+        [Test]
+        public void ShouldResolveOutputDeviceIdPerDevice()
+        {
+            config.OutputDeviceId = "global-output";
+            config.DeviceNotifications["line-1"] = new DeviceNotificationSettings { OutputDevice = "device-output" };
+            // An entry saved before the OutputDevice field existed carries null: it must fall back
+            // to the global value like a missing entry
+            config.DeviceNotifications["line-2"] = new DeviceNotificationSettings();
+
+            Assert.That(DeviceNotificationPolicy.GetOutputDeviceId(config, "line-1"), Is.EqualTo("device-output"));
+            Assert.That(DeviceNotificationPolicy.GetOutputDeviceId(config, "line-2"), Is.EqualTo("global-output"));
+            Assert.That(DeviceNotificationPolicy.GetOutputDeviceId(config, "line-3"), Is.EqualTo("global-output"));
+            // The "All devices"/empty selections edit the global value, never an entry
+            Assert.That(DeviceNotificationPolicy.GetOutputDeviceId(config, MMDeviceId.All.LineId), Is.EqualTo("global-output"));
+            Assert.That(DeviceNotificationPolicy.GetOutputDeviceId(config, ""), Is.EqualTo("global-output"));
+        }
+
+        [Test]
+        public void ShouldTreatOutputDeviceDifferenceAsNonDefault()
+        {
+            config.OutputDeviceId = "global-output";
+
+            var differentOutput = new DeviceNotificationSettings { On = "Beep300", Off = "Beep750", Volume = 0.8f, OutputDevice = "other-output" };
+            Assert.That(DeviceNotificationPolicy.IsGlobalDefault(differentOutput, config), Is.False);
+
+            var sameOutput = new DeviceNotificationSettings { On = "Beep300", Off = "Beep750", Volume = 0.8f, OutputDevice = "global-output" };
+            Assert.That(DeviceNotificationPolicy.IsGlobalDefault(sameOutput, config), Is.True);
+        }
     }
 }

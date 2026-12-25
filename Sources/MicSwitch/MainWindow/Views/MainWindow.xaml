@@ -204,10 +204,30 @@
                                       Margin="0" />
                     </st:StackPanel>
 
-                    <TextBlock Style="{StaticResource SettingsLabelStyle}" Text="Output device:" />
+                    <TextBlock Style="{StaticResource SettingsLabelStyle}" Text="Output device:"
+                               ToolTip="Output device of the notification sounds. With 'All devices' selected, edits the global default" />
                     <st:StackPanel>
-                        <ContentControl st:StackPanel.Fill="Fill" 
-                                        Content="{Binding WaveOutDeviceSelector}" />
+                        <ContentControl st:StackPanel.Fill="Fill"
+                                        Content="{Binding WaveOutDeviceSelector}">
+                            <ContentControl.ContentTemplate>
+                                <DataTemplate>
+                                    <st:StackPanel st:AutoGrid.RowHeightOverride="40" Orientation="Horizontal">
+                                        <editors:AutoCompleteComboBox st:StackPanel.Fill="Fill"
+                                                                      HorizontalAlignment="Stretch" VerticalAlignment="Center"
+                                                                      ToolTip="Notification output device"
+                                                                      Provider="{Binding KnownDevices}"
+                                                                      Text="{Binding SelectedItem.Name, Mode=OneWay, UpdateSourceTrigger=PropertyChanged}"
+                                                                      SelectedItem="{Binding SelectedItem, Mode=TwoWay, UpdateSourceTrigger=PropertyChanged}">
+                                            <editors:AutoCompleteComboBox.ItemTemplate>
+                                                <DataTemplate>
+                                                    <TextBlock Text="{Binding Name}"/>
+                                                </DataTemplate>
+                                            </editors:AutoCompleteComboBox.ItemTemplate>
+                                        </editors:AutoCompleteComboBox>
+                                    </st:StackPanel>
+                                </DataTemplate>
+                            </ContentControl.ContentTemplate>
+                        </ContentControl>
                     </st:StackPanel>
 
                     <Separator Grid.ColumnSpan="2" />

@@ -6,6 +6,7 @@ using MicSwitch.MainWindow.ViewModels;
 using MicSwitch.Modularity;
 using MicSwitch.Prism;
 using MicSwitch.Services;
+using PoeShared.Audio.ViewModels;
 using PoeShared.Squirrel.Prism;
 using PoeShared.Squirrel.Updater;
 using Unity.Resolution;
@@ -89,7 +90,11 @@ namespace MicSwitch
 
             Container
                 .RegisterType<IMMDeviceControllerEx, ComplexMMDeviceController>()
-                .RegisterType<IHotkeyEditorViewModel, HotkeyEditorViewModel>();
+                .RegisterType<IHotkeyEditorViewModel, HotkeyEditorViewModel>()
+                // Replaces the shared PoeEye selector: the notification output device list hides the
+                // virtual-cable loopbacks named after capture devices, and the selection raises
+                // PropertyChanged so the per-device settings pipeline can observe it
+                .RegisterSingleton<IWaveOutDeviceSelectorViewModel, NotificationOutputDeviceSelectorViewModel>();
         }
 
         private void InitializeUpdateSettings()

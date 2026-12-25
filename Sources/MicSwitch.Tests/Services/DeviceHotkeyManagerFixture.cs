@@ -33,6 +33,7 @@ namespace MicSwitch.Tests.Services
         private Mock<IConfigProvider<MicSwitchHotkeyConfig>> configProvider;
         private Mock<IConfigProvider<MicSwitchConfig>> mainConfigProvider;
         private Mock<IAudioNotificationsManager> notificationsManager;
+        private Mock<IAudioPlayer> audioPlayer;
         private Mock<IMMCaptureDeviceProvider> deviceProvider;
         private Mock<IFactory<MultimediaDeviceController, IMMDeviceProvider>> controllerFactory;
         private Mock<IFactory<IHotkeyTracker>> trackerFactory;
@@ -56,6 +57,8 @@ namespace MicSwitch.Tests.Services
             mainConfigProvider = new Mock<IConfigProvider<MicSwitchConfig>>();
             mainConfigProvider.SetupGet(x => x.ActualConfig).Returns(new MicSwitchConfig());
             notificationsManager = new Mock<IAudioNotificationsManager>();
+            // Only used for playback device resolution, which these binding-only tests never reach
+            audioPlayer = new Mock<IAudioPlayer>();
 
             devices = new TestDeviceCollection();
             deviceProvider = new Mock<IMMCaptureDeviceProvider>();
@@ -88,6 +91,7 @@ namespace MicSwitch.Tests.Services
                 configProvider.Object,
                 mainConfigProvider.Object,
                 notificationsManager.Object,
+                audioPlayer.Object,
                 deviceProvider.Object,
                 controllerFactory.Object,
                 trackerFactory.Object,

@@ -26,15 +26,16 @@ namespace MicSwitch.Services
     ///     while the additional slots are explicit actions (toggle / mute / unmute / PTT / PTM).
     ///
     ///     The manager also owns notification playback for every registered device: a mute change on
-    ///     any connected device plays that device's own notification sound and volume (resolved via
-    ///     <see cref="DeviceNotificationPolicy"/>), regardless of which device is selected in the
-    ///     settings UI.
+    ///     any connected device plays that device's own notification sound, volume and output device
+    ///     (resolved via <see cref="DeviceNotificationPolicy"/>), regardless of which device is
+    ///     selected in the settings UI.
     /// </summary>
     internal sealed class DeviceHotkeyManager : DisposableReactiveObjectWithLogger, IDeviceHotkeyManager
     {
         private readonly IConfigProvider<MicSwitchHotkeyConfig> configProvider;
         private readonly IConfigProvider<MicSwitchConfig> mainConfigProvider;
         private readonly IAudioNotificationsManager notificationsManager;
+        private readonly IAudioPlayer audioPlayer;
         private readonly IMMDeviceProvider deviceProvider;
         private readonly IFactory<MultimediaDeviceController, IMMDeviceProvider> controllerFactory;
         private readonly IFactory<IHotkeyTracker> trackerFactory;
@@ -51,6 +52,7 @@ namespace MicSwitch.Services
             IConfigProvider<MicSwitchHotkeyConfig> configProvider,
             IConfigProvider<MicSwitchConfig> mainConfigProvider,
             IAudioNotificationsManager notificationsManager,
+            IAudioPlayer audioPlayer,
             IMMCaptureDeviceProvider deviceProvider,
             IFactory<MultimediaDeviceController, IMMDeviceProvider> controllerFactory,
             IFactory<IHotkeyTracker> trackerFactory,
@@ -60,6 +62,7 @@ namespace MicSwitch.Services
             this.configProvider = configProvider;
             this.mainConfigProvider = mainConfigProvider;
             this.notificationsManager = notificationsManager;
+            this.audioPlayer = audioPlayer;
             this.deviceProvider = deviceProvider;
             this.controllerFactory = controllerFactory;
             this.trackerFactory = trackerFactory;
@@ -298,7 +301,8 @@ namespace MicSwitch.Services
 
         private void PlayDeviceNotification(string lineId, bool isMuted)
         {
-            var settings = DeviceNotificationPolicy.GetEffective(mainConfigProvider.ActualConfig, lineId);
+            var config = mainConfigProvider.ActualConfig;
+            var settings = DeviceNotificationPolicy.GetEffective(config, lineId);
             var name = isMuted ? settings.Off : settings.On;
             if (string.IsNullOrEmpty(name))
             {
@@ -307,22 +311,53 @@ namespace MicSwitch.Services
             }
 
             var volume = settings.Volume;
-            Log.Debug(() => $"Playing notification '{name}' for '{lineId}' (muted: {isMuted}, volume: {volume})");
+            var outputDeviceId = DeviceNotificationPolicy.GetOutputDeviceId(config, lineId);
+            Log.Debug(() => $"Playing notification '{name}' for '{lineId}' (muted: {isMuted}, volume: {volume}, output: {outputDeviceId})");
             // fire-and-forget: each notification plays to completion on its own, so sounds of
             // different devices can overlap instead of cancelling each other
-            _ = PlayNotificationAsync(name, volume, lineId, isMuted);
+            _ = PlayNotificationAsync(name, volume, lineId, isMuted, outputDeviceId);
         }
 
-        private async Task PlayNotificationAsync(string name, float volume, string lineId, bool isMuted)
+        private async Task PlayNotificationAsync(string name, float volume, string lineId, bool isMuted, string outputDeviceId)
         {
             try
             {
+                // The playback device is resolved per notification: the interface only exposes the
+                // manager-wide OutputDevice, and playback requests are raised serialized on the UI
+                // scheduler, so setting it right before the call is race-free
+                notificationsManager.OutputDevice = ResolveOutputDevice(outputDeviceId, lineId);
                 await notificationsManager.PlayNotification(name, volume);
                 Log.Debug($"Played notification '{name}' for '{lineId}' (muted: {isMuted})");
             }
             catch (Exception ex)
             {
                 Log.Debug($"Failed to play notification '{name}' for '{lineId}'", ex);
+            }
+        }
+
+        private WaveOutDevice ResolveOutputDevice(string outputDeviceId, string lineId)
+        {
+            if (string.IsNullOrWhiteSpace(outputDeviceId))
+            {
+                return WaveOutDevice.DefaultDevice;
+            }
+
+            try
+            {
+                // Enumerated on demand (playback is rare): the saved id may reference a device that is
+                // no longer connected, or one hidden from the selector list
+                var device = audioPlayer.GetDevices().FirstOrDefault(x => x.Id == outputDeviceId);
+                if (device == null)
+                {
+                    Log.Debug(() => $"Output device '{outputDeviceId}' configured for '{lineId}' is not available, falling back to the default device");
+                }
+
+                return device ?? WaveOutDevice.DefaultDevice;
+            }
+            catch (Exception ex)
+            {
+                Log.Warn($"Failed to enumerate output devices for '{lineId}'", ex);
+                return WaveOutDevice.DefaultDevice;
             }
         }
 

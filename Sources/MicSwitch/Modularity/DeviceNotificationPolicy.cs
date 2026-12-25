@@ -22,7 +22,8 @@ namespace MicSwitch.Modularity
             {
                 On = config.Notifications.On,
                 Off = config.Notifications.Off,
-                Volume = config.NotificationVolume
+                Volume = config.NotificationVolume,
+                OutputDevice = config.OutputDeviceId
             };
         }
 
@@ -54,6 +55,24 @@ namespace MicSwitch.Modularity
         }
 
         /// <summary>
+        ///     The output device id in effect for a device: its own entry's override when present,
+        ///     the global <see cref="MicSwitchConfig.OutputDeviceId"/> otherwise. Entries saved before
+        ///     the field existed carry null and fall back to the global value like a missing entry.
+        /// </summary>
+        public static string GetOutputDeviceId(MicSwitchConfig config, string lineId)
+        {
+            if (!IsGlobalTarget(lineId) &&
+                config.DeviceNotifications != null &&
+                config.DeviceNotifications.TryGetValue(lineId, out var entry) &&
+                !string.IsNullOrWhiteSpace(entry?.OutputDevice))
+            {
+                return entry.OutputDevice;
+            }
+
+            return config.OutputDeviceId;
+        }
+
+        /// <summary>
         ///     True when the entry carries no value beyond the global defaults - such entries are
         ///     dropped on save instead of accumulating inert records
         /// </summary>
@@ -62,7 +81,8 @@ namespace MicSwitch.Modularity
             var global = GetGlobal(config);
             return string.Equals(settings.On, global.On, StringComparison.Ordinal) &&
                    string.Equals(settings.Off, global.Off, StringComparison.Ordinal) &&
-                   Math.Abs(settings.Volume - global.Volume) < VolumeEpsilon;
+                   Math.Abs(settings.Volume - global.Volume) < VolumeEpsilon &&
+                   string.Equals(settings.OutputDevice, global.OutputDevice, StringComparison.Ordinal);
         }
     }
 }
