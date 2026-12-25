@@ -45,7 +45,6 @@ namespace MicSwitch.MainWindow.ViewModels
         static MainWindowViewModel()
         {
             Binder.Bind(x => x.MicrophoneController.Controller).To(x => x.Overlay.MicrophoneDeviceController);
-            Binder.Bind(x => x.OutputController.Controller).To(x => x.Overlay.OutputDeviceController);
             Binder.Bind(x => x.MicrophoneController.Controller).To(x => x.ImageProvider.MicrophoneDeviceController);
         }
         
@@ -55,7 +54,6 @@ namespace MicSwitch.MainWindow.ViewModels
             IFactory<IStartupManager, StartupManagerArgs> startupManagerFactory,
             IMicSwitchOverlayViewModel overlay,
             IMicrophoneControllerViewModel microphoneController,
-            IOutputControllerViewModel outputController,
             IOverlayWindowController overlayWindowController,
             IWaveOutDeviceSelectorViewModel waveOutDeviceSelector,
             IFactory<IAudioNotificationSelectorViewModel> audioSelectorFactory,
@@ -85,7 +83,6 @@ namespace MicSwitch.MainWindow.ViewModels
 
             MicrophoneController = microphoneController.AddTo(Anchors);
             ApplicationUpdater = appUpdater.AddTo(Anchors);
-            OutputController = outputController;
             WaveOutDeviceSelector = waveOutDeviceSelector;
             ImageProvider = imageProvider;
             ErrorMonitor = errorMonitor;
@@ -440,8 +437,6 @@ namespace MicSwitch.MainWindow.ViewModels
 
         public string Title { get; }
 
-        public IOutputControllerViewModel OutputController { get; }
-        
         public IWaveOutDeviceSelectorViewModel WaveOutDeviceSelector { get; }
         
         public IImageProvider ImageProvider { get; }

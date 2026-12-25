@@ -56,12 +56,6 @@
             </Grid>
             <Grid Grid.Row="0" HorizontalAlignment="Left" VerticalAlignment="Top" IsHitTestVisible="False"
                   Opacity="{Binding Opacity}">
-                <Grid x:Name="OutputIcon">
-                    <materialDesign:PackIcon Kind="{Binding OutputVolumeKind}" Margin="2" Width="NaN" Height="NaN" />
-                    <ProgressBar Value="{Binding OutputVolume, Mode=OneWay}" Minimum="0" Maximum="1"
-                                 Width="NaN" Height="NaN" FlowDirection="RightToLeft"
-                                 Style="{StaticResource MaterialDesignCircularProgressBar}" />
-                </Grid>
                 <Viewbox x:Name="MicrophoneIcon">
                     <Image
                         RenderOptions.BitmapScalingMode="Fant"
@@ -77,57 +71,5 @@
             </Grid>
         </Grid>
 
-        <DataTemplate.Triggers>
-            <MultiDataTrigger>
-                <MultiDataTrigger.Conditions>
-                    <Condition Binding="{Binding ShowOutputIcon}" Value="True" />
-                </MultiDataTrigger.Conditions>
-                <MultiDataTrigger.EnterActions>
-                    <BeginStoryboard>
-                        <Storyboard>
-                            <DoubleAnimation
-                                Storyboard.TargetName="MicrophoneIcon"
-                                Storyboard.TargetProperty="Opacity"
-                                AutoReverse="False"
-                                From="1"
-                                To="0"
-                                Duration="0:0:0.3" />
-                            <DoubleAnimation
-                                Storyboard.TargetName="OutputIcon"
-                                Storyboard.TargetProperty="Opacity"
-                                AutoReverse="False"
-                                From="0"
-                                To="1"
-                                Duration="0:0:0.45" />
-                        </Storyboard>
-                    </BeginStoryboard>
-                </MultiDataTrigger.EnterActions>
-            </MultiDataTrigger>
-            <MultiDataTrigger>
-                <MultiDataTrigger.Conditions>
-                    <Condition Binding="{Binding ShowOutputIcon}" Value="False" />
-                </MultiDataTrigger.Conditions>
-                <MultiDataTrigger.EnterActions>
-                    <BeginStoryboard>
-                        <Storyboard>
-                            <DoubleAnimation
-                                Storyboard.TargetName="MicrophoneIcon"
-                                Storyboard.TargetProperty="Opacity"
-                                AutoReverse="False"
-                                From="0"
-                                To="1"
-                                Duration="0:0:0.3" />
-                            <DoubleAnimation
-                                Storyboard.TargetName="OutputIcon"
-                                Storyboard.TargetProperty="Opacity"
-                                AutoReverse="False"
-                                From="1"
-                                To="0"
-                                Duration="0:0:0.45" />
-                        </Storyboard>
-                    </BeginStoryboard>
-                </MultiDataTrigger.EnterActions>
-            </MultiDataTrigger>
-        </DataTemplate.Triggers>
     </DataTemplate>
 </eye:SharedResourceDictionary>

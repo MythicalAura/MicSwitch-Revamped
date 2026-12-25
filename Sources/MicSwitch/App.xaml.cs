@@ -80,7 +80,6 @@ namespace MicSwitch
             }
 
             Container
-                .RegisterSingleton<IOutputControllerViewModel, OutputControllerViewModel>()
                 .RegisterSingleton<IMicSwitchOverlayViewModel, MicSwitchOverlayViewModel>()
                 .RegisterSingleton<IDeviceHotkeyManager, DeviceHotkeyManager>()
                 .RegisterSingleton<IMicrophoneControllerViewModel, MicrophoneControllerViewModel>()

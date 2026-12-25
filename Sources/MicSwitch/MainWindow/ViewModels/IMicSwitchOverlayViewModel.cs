@@ -7,14 +7,10 @@ namespace MicSwitch.MainWindow.ViewModels
     {
         bool MicrophoneMute { get; }
         
-        float? OutputVolume { get; }
-        
         bool IsEnabled { get; set; }
         
         OverlayVisibilityMode OverlayVisibilityMode { get; set; }
         
         IMMDeviceController MicrophoneDeviceController { get; set; }
-        
-        IMMDeviceController OutputDeviceController { get; set; }
     }
 }
