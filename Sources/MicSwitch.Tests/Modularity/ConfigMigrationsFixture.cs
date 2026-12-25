@@ -224,6 +224,44 @@ namespace MicSwitch.Tests.Modularity
         }
 
         [Test]
+        public void ShouldChainV0ToV2MigrationWhenHotkeyConfigFileIsMissing()
+        {
+            // Regression: with no hotkey config file yet, the v0->v1 migration used to save the
+            // config with the current default Version (2), which made the v1->v2 migration skip
+            // and stranded the legacy hotkey in the obsolete top-level field (silently disabled)
+            var mainConfig = new MicSwitchConfig
+            {
+                MicrophoneHotkey = "F13",
+                SuppressHotkey = true,
+                MicrophoneLineId = new MMDeviceId("line-1", "Mic 1")
+            };
+            var mainProvider = CreateProvider(mainConfig);
+
+            var hotkeyProvider = new Mock<IConfigProvider<MicSwitchHotkeyConfig>>();
+            hotkeyProvider.SetupGet(x => x.ActualConfig).Returns(new MicSwitchHotkeyConfig());
+            MicSwitchHotkeyConfig savedByV0ToV1 = null;
+            hotkeyProvider
+                .Setup(x => x.Save(It.IsAny<MicSwitchHotkeyConfig>()))
+                .Callback<MicSwitchHotkeyConfig>(c => savedByV0ToV1 = c);
+
+            ConfigMigrations.ActualizeHotkeyConfig(log, mainProvider.Object, hotkeyProvider.Object);
+
+            Assert.That(savedByV0ToV1, Is.Not.Null);
+            Assert.That(savedByV0ToV1.Version, Is.EqualTo(1));
+            Assert.That(savedByV0ToV1.Hotkey.Key, Is.EqualTo("F13"));
+
+            // the v1->v2 migration now picks up exactly what was just saved
+            var migratedProvider = CreateProvider(savedByV0ToV1);
+            ConfigMigrations.ActualizePerDeviceHotkeyConfig(log, mainProvider.Object, migratedProvider.Object);
+
+            migratedProvider.Verify(x => x.Save(It.Is<MicSwitchHotkeyConfig>(c =>
+                c.Version == 2 &&
+                c.Hotkey == null &&
+                c.DeviceHotkeys.ContainsKey("line-1") &&
+                c.DeviceHotkeys["line-1"].Hotkey.Key == "F13")), Times.Once);
+        }
+
+        [Test]
         public void ShouldNotMigrateOverlayWhenBoundsAreMissing()
         {
             var mainProvider = CreateProvider(new MicSwitchConfig());

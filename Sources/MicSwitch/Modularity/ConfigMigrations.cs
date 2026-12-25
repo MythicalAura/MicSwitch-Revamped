@@ -1,3 +1,4 @@
+using System.Collections.Generic;
 using MicSwitch.MainWindow.Models;
 using PoeShared.Audio.Models;
 using PoeShared.Logging;
@@ -60,6 +61,10 @@ namespace MicSwitch.Modularity
 
             log.Warn($"Main configuration is obsolete, converting to a newer format: {new {mainConfig.MicrophoneHotkey, mainConfig.MicrophoneHotkeyAlt, mainConfig.SuppressHotkey}}");
             var config = hotkeyConfigProvider.ActualConfig.CloneJson();
+            // Stamp the pre-per-device version explicitly: a missing hotkey config file deserializes
+            // to the current default (Version=2), which would make the v1->v2 migration right after
+            // this one skip and strand the legacy hotkey in the obsolete top-level field
+            config.Version = 1;
             config.Hotkey = new HotkeyConfig()
             {
                 Key = mainConfig.MicrophoneHotkey,
@@ -108,6 +113,8 @@ namespace MicSwitch.Modularity
 
             log.Warn($"Hotkey configuration is obsolete (v{config.Version}), moving its top-level hotkeys into the per-device bindings of '{targetKey}'");
 
+            // hand-edited configs may carry an explicit null: treat it as empty
+            config.DeviceHotkeys ??= new Dictionary<string, DeviceHotkeyBindings>();
             var entry = config.DeviceHotkeys.TryGetValue(targetKey, out var existing) ? existing : new DeviceHotkeyBindings();
             if (config.Hotkey != null)
             {
