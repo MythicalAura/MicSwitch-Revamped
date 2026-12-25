@@ -8,6 +8,7 @@ using Microsoft.Win32;
 using MicSwitch.MainWindow.Models;
 using MicSwitch.Modularity;
 using MicSwitch.Services;
+using Newtonsoft.Json;
 using PoeShared.Audio.Services;
 using PoeShared.Squirrel.Updater;
 using Application = System.Windows.Application;
@@ -251,6 +252,13 @@ namespace MicSwitch.MainWindow.ViewModels
                     config.MinimizeOnClose = MinimizeOnClose;
                     config.OutputDeviceId = waveOutDeviceSelector.SelectedItem?.Id;
                     config.MainWindowBounds = new Rect(Left, Top, Width, Height);
+                    if (JsonConvert.SerializeObject(config) == JsonConvert.SerializeObject(configProvider.ActualConfig))
+                    {
+                        // Config values were applied from the config file itself (e.g. window bounds round-trip) -
+                        // nothing actually changed, skip the redundant write and any resulting feedback loop.
+                        Log.Debug("Main configuration is unchanged, skipping save");
+                        return;
+                    }
                     configProvider.Save(config);
                 }, Log.HandleUiException)
                 .AddTo(Anchors);

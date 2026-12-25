@@ -14,6 +14,11 @@ namespace MicSwitch.Services
 
         private readonly IMMDeviceProvider deviceProvider;
 
+        // Tracks the last values raised as property-changed notifications so that the 50 ms sampling
+        // loop does not churn downstream subscribers when the device state has not actually changed.
+        private bool? lastRaisedMute;
+        private float? lastRaisedVolume;
+
         static MultimediaDeviceController()
         {
             Binder.Bind(x => x.MixerControl != null).To(x => x.IsConnected);
@@ -65,6 +70,9 @@ namespace MicSwitch.Services
                 {
                     Volume = null;
                     Mute = null;
+                    // Force the first notification of the newly bound device to be raised
+                    lastRaisedVolume = null;
+                    lastRaisedMute = null;
                     MixerControl = x;
                 }, Log.HandleException)
                 .AddTo(Anchors);
@@ -159,10 +167,21 @@ namespace MicSwitch.Services
             }
         }
 
-        private void Update()
+        private void Update(AudioVolumeNotificationData data)
         {
-            this.RaisePropertyChanged(nameof(Volume));
-            this.RaisePropertyChanged(nameof(Mute));
+            // Device notifications are sampled every 50 ms regardless of whether anything changed.
+            // Raise PropertyChanged only for the property whose value actually changed.
+            if (lastRaisedMute == null || !lastRaisedMute.Value.Equals(data.Muted))
+            {
+                lastRaisedMute = data.Muted;
+                this.RaisePropertyChanged(nameof(Mute));
+            }
+
+            if (lastRaisedVolume == null || !lastRaisedVolume.Value.Equals(data.MasterVolume))
+            {
+                lastRaisedVolume = data.MasterVolume;
+                this.RaisePropertyChanged(nameof(Volume));
+            }
         }
 
         protected override void FormatToString(ToStringBuilder builder)
