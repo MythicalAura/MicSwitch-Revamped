@@ -69,7 +69,7 @@ namespace MicSwitch.MainWindow.ViewModels
             IRandomNumberGenerator rng,
             [Dependency(WellKnownSchedulers.UI)] IScheduler uiScheduler)
         {
-            Title = $"{(appArguments.IsDebugMode ? "[D]" : string.Empty)}{(appArguments.IsIsolated() ? $"[ISOLATED:{appArguments.Profile}]" : string.Empty)} {appArguments.AppName} v{appArguments.Version}";
+            Title = $"{(appArguments.IsDebugMode ? "[D]" : string.Empty)}{(appArguments.IsIsolated() ? $"[ISOLATED:{appArguments.Profile}]" : string.Empty)} {appArguments.AppName} v{FormatVersion(appArguments.Version)}";
 
             this.appArguments = appArguments;
             this.applicationAccessor = applicationAccessor;
@@ -278,6 +278,17 @@ namespace MicSwitch.MainWindow.ViewModels
             paletteHelper.SetTheme(theme);
             
             Binder.Attach(this).AddTo(Anchors);
+        }
+
+        /// <summary>
+        ///     Renders the assembly version without a redundant trailing .0 revision (0.1.1.0 -> 0.1.1);
+        ///     all four segments are kept when the revision is meaningful
+        /// </summary>
+        private static string FormatVersion(Version version)
+        {
+            return version.Revision == 0
+                ? $"{version.Major}.{version.Minor}.{version.Build}"
+                : version.ToString();
         }
 
         public bool IsElevated => appArguments.IsElevated;
