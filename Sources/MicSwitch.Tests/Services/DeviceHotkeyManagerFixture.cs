@@ -3,6 +3,7 @@ using System.Collections;
 using System.Collections.Generic;
 using System.Collections.Specialized;
 using System.ComponentModel;
+using System.Linq;
 using System.Reactive.Subjects;
 using System.Windows.Input;
 using MicSwitch.MainWindow.Models;
@@ -12,6 +13,7 @@ using Moq;
 using NUnit.Framework;
 using PoeShared.Audio.Models;
 using PoeShared.Audio.Services;
+using PoeShared.Audio.ViewModels;
 using PoeShared.Logging;
 using PoeShared.Modularity;
 using PoeShared.Prism;
@@ -33,7 +35,8 @@ namespace MicSwitch.Tests.Services
         private Mock<IConfigProvider<MicSwitchHotkeyConfig>> configProvider;
         private Mock<IConfigProvider<MicSwitchConfig>> mainConfigProvider;
         private Mock<IAudioNotificationsManager> notificationsManager;
-        private Mock<IAudioPlayer> audioPlayer;
+        private Mock<IWaveOutDeviceSelectorViewModel> outputDeviceSelector;
+        private Mock<INotificationSoundPlayer> soundPlayer;
         private Mock<IMMCaptureDeviceProvider> deviceProvider;
         private Mock<IFactory<MultimediaDeviceController, IMMDeviceProvider>> controllerFactory;
         private Mock<IFactory<IHotkeyTracker>> trackerFactory;
@@ -57,8 +60,11 @@ namespace MicSwitch.Tests.Services
             mainConfigProvider = new Mock<IConfigProvider<MicSwitchConfig>>();
             mainConfigProvider.SetupGet(x => x.ActualConfig).Returns(new MicSwitchConfig());
             notificationsManager = new Mock<IAudioNotificationsManager>();
-            // Only used for playback device resolution, which these binding-only tests never reach
-            audioPlayer = new Mock<IAudioPlayer>();
+            // Playback resolution: an empty selector list and a player that records nothing; these
+            // binding-only tests never reach playback
+            outputDeviceSelector = new Mock<IWaveOutDeviceSelectorViewModel>();
+            outputDeviceSelector.SetupGet(x => x.Devices).Returns(new TestWaveOutDeviceCollection());
+            soundPlayer = new Mock<INotificationSoundPlayer>();
 
             devices = new TestDeviceCollection();
             deviceProvider = new Mock<IMMCaptureDeviceProvider>();
@@ -91,7 +97,8 @@ namespace MicSwitch.Tests.Services
                 configProvider.Object,
                 mainConfigProvider.Object,
                 notificationsManager.Object,
-                audioPlayer.Object,
+                outputDeviceSelector.Object,
+                soundPlayer.Object,
                 deviceProvider.Object,
                 controllerFactory.Object,
                 trackerFactory.Object,
@@ -257,6 +264,33 @@ namespace MicSwitch.Tests.Services
             {
                 items.Clear();
                 CollectionChanged?.Invoke(this, new NotifyCollectionChangedEventArgs(NotifyCollectionChangedAction.Reset));
+            }
+        }
+
+        /// <summary>
+        ///     Empty <see cref="IReadOnlyObservableCollection{T}"/> of output devices: the manager only
+        ///     looks up the configured output device id in it during playback, which these tests never reach
+        /// </summary>
+        private sealed class TestWaveOutDeviceCollection : IReadOnlyObservableCollection<WaveOutDevice>
+        {
+            public event NotifyCollectionChangedEventHandler? CollectionChanged;
+
+            public event PropertyChangedEventHandler? PropertyChanged;
+
+            public WaveOutDevice this[int index] => throw new ArgumentOutOfRangeException(nameof(index));
+
+            public int Count => 0;
+
+            public IEnumerator<WaveOutDevice> GetEnumerator() => Enumerable.Empty<WaveOutDevice>().GetEnumerator();
+
+            IEnumerator IEnumerable.GetEnumerator() => GetEnumerator();
+
+            public void Add(WaveOutDevice item) => throw new NotSupportedException();
+
+            public bool Remove(WaveOutDevice item) => false;
+
+            public void Clear()
+            {
             }
         }
     }

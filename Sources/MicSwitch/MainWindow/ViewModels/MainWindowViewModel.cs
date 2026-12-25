@@ -28,6 +28,7 @@ namespace MicSwitch.MainWindow.ViewModels
         private readonly IConfigProvider<MicSwitchConfig> configProvider;
         private readonly IConfigProvider<MicSwitchOverlayConfig> overlayConfigProvider;
         private readonly IAudioNotificationsManager notificationsManager;
+        private readonly INotificationSoundPlayer soundPlayer;
         private readonly IWindowViewController viewController;
         private readonly IRandomNumberGenerator rng;
 
@@ -65,6 +66,7 @@ namespace MicSwitch.MainWindow.ViewModels
             IImageProvider imageProvider,
             IErrorMonitorViewModel errorMonitor,
             IAudioNotificationsManager notificationsManager,
+            INotificationSoundPlayer soundPlayer,
             IWindowViewController viewController,
             IRandomNumberGenerator rng,
             [Dependency(WellKnownSchedulers.UI)] IScheduler uiScheduler)
@@ -77,6 +79,7 @@ namespace MicSwitch.MainWindow.ViewModels
             this.configProvider = configProvider;
             this.overlayConfigProvider = overlayConfigProvider;
             this.notificationsManager = notificationsManager;
+            this.soundPlayer = soundPlayer;
             this.viewController = viewController;
             this.rng = rng;
 
@@ -333,8 +336,7 @@ namespace MicSwitch.MainWindow.ViewModels
             var notificationToPlay = notifications.Any() ? notifications.PickRandom().SelectedValue : AudioNotificationType.Bell.ToString();
             // The preview plays on the output device currently shown in the selector (the selected
             // microphone's effective device, or the global default for "All devices")
-            notificationsManager.OutputDevice = WaveOutDeviceSelector.SelectedItem ?? WaveOutDevice.DefaultDevice;
-            await notificationsManager.PlayNotification(notificationToPlay, AudioNotificationVolume, CancellationToken.None);
+            await soundPlayer.Play(notificationToPlay, AudioNotificationVolume, WaveOutDeviceSelector.SelectedItem ?? WaveOutDevice.DefaultDevice);
         }
 
         /// <summary>

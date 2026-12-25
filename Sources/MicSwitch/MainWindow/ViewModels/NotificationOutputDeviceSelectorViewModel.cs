@@ -118,21 +118,44 @@ namespace MicSwitch.MainWindow.ViewModels
         private void HandleDevicesUpdate()
         {
             var captureDeviceNames = GetCaptureDeviceNames();
-            var devices = new[] {WaveOutDevice.DefaultDevice}
-                .Concat(audioPlayer.GetDevices())
+            var waveOutDevices = audioPlayer.GetDevices().ToArray();
+            var devices = new List<WaveOutDevice> {WaveOutDevice.DefaultDevice};
+            devices.AddRange(waveOutDevices);
+
+            // Render endpoints that exist only in Core Audio (e.g. the Realtek USB headphones): the
+            // legacy waveOut mapper does not expose every active endpoint, while Windows' device
+            // picker does - such endpoints are listed with the CoreAudioOnly marker number and
+            // played via WASAPI (see NotificationSoundPlayer)
+            var waveOutProductNames = waveOutDevices
+                .Where(x => x.DeviceNumber > 0)
+                .Select(x => x.WaveOutCapabilities.ProductName);
+            var knownNames = new HashSet<string>(devices.Select(x => x.Name), StringComparer.OrdinalIgnoreCase);
+            foreach (var deviceName in GetActiveRenderDeviceNames())
+            {
+                if (NotificationOutputDevices.IsCoreAudioOnly(deviceName, waveOutProductNames) && knownNames.Add(deviceName))
+                {
+                    devices.Add(new WaveOutDevice
+                    {
+                        DeviceNumber = NotificationOutputDevices.CoreAudioOnlyDeviceNumber,
+                        MultimediaDeviceName = deviceName
+                    });
+                }
+            }
+
+            var listed = devices
                 .Where(x => x.DeviceNumber < 0 || !NotificationOutputDeviceFilter.IsCaptureMirror(x.Name, captureDeviceNames))
                 .ToDictionary(x => x.Id, x => x, tuple =>
                 {
                     Log.Warn($"Conflict between output devices with Id {tuple.key} - ignoring new device, existing device: {tuple.existingValue.Name}, new device: {tuple.newValue.Name}");
                     return tuple.existingValue;
                 });
-            var devicesToRemove = devicesSource.Items.Where(x => !devices.ContainsKey(x.Id)).ToArray();
+            var devicesToRemove = devicesSource.Items.Where(x => !listed.ContainsKey(x.Id)).ToArray();
             if (devicesToRemove.Any())
             {
                 devicesSource.RemoveKeys(devicesToRemove.Select(x => x.Id));
             }
 
-            devicesSource.EditDiff(devices.Values);
+            devicesSource.EditDiff(listed.Values);
         }
 
         private static List<string> GetCaptureDeviceNames()
@@ -140,18 +163,38 @@ namespace MicSwitch.MainWindow.ViewModels
             // Enumerated fresh on every refresh: the mirror rule compares against the capture devices
             // that are connected right now (virtual cables come and go)
             using var deviceEnumerator = new MMDeviceEnumerator();
-            var mmDevices = deviceEnumerator.EnumerateAudioEndPoints(DataFlow.Capture, DeviceState.Active);
-            try
+            return CollectFriendlyNames(deviceEnumerator.EnumerateAudioEndPoints(DataFlow.Capture, DeviceState.Active));
+        }
+
+        private static List<string> GetActiveRenderDeviceNames()
+        {
+            using var deviceEnumerator = new MMDeviceEnumerator();
+            return CollectFriendlyNames(deviceEnumerator.EnumerateAudioEndPoints(DataFlow.Render, DeviceState.Active));
+        }
+
+        private static List<string> CollectFriendlyNames(MMDeviceCollection mmDevices)
+        {
+            var names = new List<string>();
+            foreach (var device in mmDevices)
             {
-                return mmDevices
-                    .Select(x => x.FriendlyName)
-                    .Where(x => !string.IsNullOrWhiteSpace(x))
-                    .ToList();
+                try
+                {
+                    var name = device.FriendlyName;
+                    if (!string.IsNullOrWhiteSpace(name))
+                    {
+                        names.Add(name);
+                    }
+                }
+                catch (Exception e)
+                {
+                    // Some endpoints throw on property access (observed for endpoints that are not
+                    // really present anymore); they cannot be listed anyway
+                    Log.Debug("Failed to read the friendly name of a device endpoint", e);
+                }
             }
-            finally
-            {
-                mmDevices.DisposeAll((device, ex) => Log.Warn($"Failed to dispose device {new {device, device.FriendlyName}}", ex));
-            }
+
+            mmDevices.DisposeAll((device, ex) => Log.Warn($"Failed to dispose device {new {device, device.FriendlyName}}", ex));
+            return names;
         }
     }
 }

@@ -7,6 +7,7 @@ using MicSwitch.MainWindow.Models;
 using MicSwitch.Modularity;
 using PoeShared.Audio.Models;
 using PoeShared.Audio.Services;
+using PoeShared.Audio.ViewModels;
 using PoeShared.Modularity;
 using PoeShared.Prism;
 using PoeShared.Scaffolding;
@@ -35,7 +36,8 @@ namespace MicSwitch.Services
         private readonly IConfigProvider<MicSwitchHotkeyConfig> configProvider;
         private readonly IConfigProvider<MicSwitchConfig> mainConfigProvider;
         private readonly IAudioNotificationsManager notificationsManager;
-        private readonly IAudioPlayer audioPlayer;
+        private readonly IWaveOutDeviceSelectorViewModel outputDeviceSelector;
+        private readonly INotificationSoundPlayer soundPlayer;
         private readonly IMMDeviceProvider deviceProvider;
         private readonly IFactory<MultimediaDeviceController, IMMDeviceProvider> controllerFactory;
         private readonly IFactory<IHotkeyTracker> trackerFactory;
@@ -52,7 +54,8 @@ namespace MicSwitch.Services
             IConfigProvider<MicSwitchHotkeyConfig> configProvider,
             IConfigProvider<MicSwitchConfig> mainConfigProvider,
             IAudioNotificationsManager notificationsManager,
-            IAudioPlayer audioPlayer,
+            IWaveOutDeviceSelectorViewModel outputDeviceSelector,
+            INotificationSoundPlayer soundPlayer,
             IMMCaptureDeviceProvider deviceProvider,
             IFactory<MultimediaDeviceController, IMMDeviceProvider> controllerFactory,
             IFactory<IHotkeyTracker> trackerFactory,
@@ -62,7 +65,8 @@ namespace MicSwitch.Services
             this.configProvider = configProvider;
             this.mainConfigProvider = mainConfigProvider;
             this.notificationsManager = notificationsManager;
-            this.audioPlayer = audioPlayer;
+            this.outputDeviceSelector = outputDeviceSelector;
+            this.soundPlayer = soundPlayer;
             this.deviceProvider = deviceProvider;
             this.controllerFactory = controllerFactory;
             this.trackerFactory = trackerFactory;
@@ -322,11 +326,7 @@ namespace MicSwitch.Services
         {
             try
             {
-                // The playback device is resolved per notification: the interface only exposes the
-                // manager-wide OutputDevice, and playback requests are raised serialized on the UI
-                // scheduler, so setting it right before the call is race-free
-                notificationsManager.OutputDevice = ResolveOutputDevice(outputDeviceId, lineId);
-                await notificationsManager.PlayNotification(name, volume);
+                await soundPlayer.Play(name, volume, ResolveOutputDevice(outputDeviceId, lineId));
                 Log.Debug($"Played notification '{name}' for '{lineId}' (muted: {isMuted})");
             }
             catch (Exception ex)
@@ -342,23 +342,15 @@ namespace MicSwitch.Services
                 return WaveOutDevice.DefaultDevice;
             }
 
-            try
+            // Looked up in the selector list (the union of waveOut and Core Audio endpoints): the
+            // saved id may reference a device that is no longer connected, or one hidden from the list
+            var device = outputDeviceSelector.Devices?.FirstOrDefault(x => x.Id == outputDeviceId);
+            if (device == null)
             {
-                // Enumerated on demand (playback is rare): the saved id may reference a device that is
-                // no longer connected, or one hidden from the selector list
-                var device = audioPlayer.GetDevices().FirstOrDefault(x => x.Id == outputDeviceId);
-                if (device == null)
-                {
-                    Log.Debug(() => $"Output device '{outputDeviceId}' configured for '{lineId}' is not available, falling back to the default device");
-                }
+                Log.Debug(() => $"Output device '{outputDeviceId}' configured for '{lineId}' is not available, falling back to the default device");
+            }
 
-                return device ?? WaveOutDevice.DefaultDevice;
-            }
-            catch (Exception ex)
-            {
-                Log.Warn($"Failed to enumerate output devices for '{lineId}'", ex);
-                return WaveOutDevice.DefaultDevice;
-            }
+            return device ?? WaveOutDevice.DefaultDevice;
         }
 
         /// <summary>

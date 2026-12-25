@@ -94,7 +94,8 @@ namespace MicSwitch
                 // Replaces the shared PoeEye selector: the notification output device list hides the
                 // virtual-cable loopbacks named after capture devices, and the selection raises
                 // PropertyChanged so the per-device settings pipeline can observe it
-                .RegisterSingleton<IWaveOutDeviceSelectorViewModel, NotificationOutputDeviceSelectorViewModel>();
+                .RegisterSingleton<IWaveOutDeviceSelectorViewModel, NotificationOutputDeviceSelectorViewModel>()
+                .RegisterSingleton<INotificationSoundPlayer, NotificationSoundPlayer>();
         }
 
         private void InitializeUpdateSettings()
