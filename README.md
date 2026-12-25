@@ -98,6 +98,15 @@ Only one instance of MicSwitch runs at a time: launching a second copy — even 
 
 Optionally, config can be made fully portable: place `config.cfg` in `<application directory>\<profile>\` and the app will prefer that file over `%APPDATA%`.
 
+## Architecture notes
+
+Much of the "invisible" behavior in this codebase comes from two mechanisms worth understanding before contributing:
+
+- **PropertyChanged.Fody** weaves `PropertyChanged` notifications into auto-properties at build time.
+- **PropertyBinder's `Binder<T>`** builds reactive property-to-property graphs on top of those woven notifications.
+
+See [docs/BindingAndWeaving.md](docs/BindingAndWeaving.md) for the details, the `Binder` DSL, and the threading rules.
+
 ## Contacts
 - Feel free to contact me via PM in Discord *Xab3r#3780* or [Reddit](https://www.reddit.com/user/Xab3r) 
 - [Discord chat](https://discord.gg/BExRm22 "Discord chat")

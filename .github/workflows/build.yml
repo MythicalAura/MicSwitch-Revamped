@@ -47,7 +47,7 @@ jobs:
       - name: Build (MicSwitch)
         run: dotnet build Sources/MicSwitch/MicSwitch.csproj -c Debug --nologo
 
-      # 31 tests (config migrations, mute-mode policy, device-collection sync).
+      # 33 tests (config migrations, mute-mode policy, device-collection sync, hotkey-tracker disposal).
       # DOTNET_ROLL_FORWARD + the csproj's RollForward are insurance in case a
       # transitive dependency still pulls an older framework requirement.
       # PoeShared.Tests and PropertyBinder.Tests are deliberately excluded - see
