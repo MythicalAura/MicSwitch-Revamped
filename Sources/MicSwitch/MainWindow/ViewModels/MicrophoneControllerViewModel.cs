@@ -62,12 +62,18 @@ internal sealed class MicrophoneControllerViewModel : MediaControllerBase<MicSwi
             .SubscribeSafe(_ => ReloadDeviceHotkeyEditors(), Log.HandleUiException)
             .AddTo(Anchors);
 
+        // Every config-driven update and save is marshalled to the UI scheduler: a save cascades
+        // synchronously through the config provider's events into the device controllers and other
+        // operators, so running these pipelines on worker threads races them against each other
+        // (and against the UI thread's own saves)
         Observable.Merge(hotkeySlots.Select(slot => slot.Editor.ObservableForProperty(x => x.Properties, skipInitial: true).ToUnit()))
             .Throttle(ConfigThrottlingTimeout)
+            .ObserveOn(uiScheduler)
             .SubscribeSafe(() => SaveDeviceHotkeyBindings(), Log.HandleUiException)
             .AddTo(Anchors);
 
         hotkeyConfigProvider.ListenTo(x => x.MuteMode)
+            .ObserveOn(uiScheduler)
             .SubscribeSafe(x =>
             {
                 Log.Debug($"Mute mode loaded from config: {x}");
@@ -76,22 +82,29 @@ internal sealed class MicrophoneControllerViewModel : MediaControllerBase<MicSwi
             .AddTo(Anchors);
 
         hotkeyConfigProvider.ListenTo(x => x.EnableAdvancedHotkeys)
+            .ObserveOn(uiScheduler)
             .SubscribeSafe(x => IsEnabled = x, Log.HandleException)
             .AddTo(Anchors);
 
         hotkeyConfigProvider.ListenTo(x => x.InitialMicrophoneState)
+            .ObserveOn(uiScheduler)
             .SubscribeSafe(x => InitialMicrophoneState = x, Log.HandleException)
             .AddTo(Anchors);
 
         configProvider.ListenTo(x => x.VolumeControlEnabled)
+            .ObserveOn(uiScheduler)
             .SubscribeSafe(x => VolumeControlIsEnabled = x, Log.HandleException)
             .AddTo(Anchors);
 
+        // The device switch itself rebinds the device controllers, so it must not run on a
+        // config-refresh thread
         configProvider.ListenTo(x => x.MicrophoneLineId)
+            .ObserveOn(uiScheduler)
             .SubscribeSafe(x => DeviceId = x, Log.HandleException)
             .AddTo(Anchors);
 
         this.WhenAnyValue(x => x.MuteMode, x => x.InitialMicrophoneState)
+            .ObserveOn(uiScheduler)
             .SubscribeSafe(_ =>
             {
                 Log.Debug($"Processing muteMode: {MuteMode}, {Controller}.Mute: {Controller.Mute}");
@@ -113,6 +126,7 @@ internal sealed class MicrophoneControllerViewModel : MediaControllerBase<MicSwi
                 this.ObservableForProperty(x => x.IsEnabled, skipInitial: true).ToUnit(),
                 this.ObservableForProperty(x => x.InitialMicrophoneState, skipInitial: true).ToUnit())
             .Throttle(ConfigThrottlingTimeout)
+            .ObserveOn(uiScheduler)
             .SubscribeSafe(() =>
             {
                 var hotkeyConfig = hotkeyConfigProvider.ActualConfig.CloneJson();
@@ -128,6 +142,7 @@ internal sealed class MicrophoneControllerViewModel : MediaControllerBase<MicSwi
                 this.ObservableForProperty(x => x.Volume, skipInitial: true).ToUnit(),
                 this.ObservableForProperty(x => x.VolumeControlIsEnabled, skipInitial: true).ToUnit())
             .Throttle(ConfigThrottlingTimeout)
+            .ObserveOn(uiScheduler)
             .SubscribeSafe(() =>
             {
                 var config = configProvider.ActualConfig.CloneJson();
