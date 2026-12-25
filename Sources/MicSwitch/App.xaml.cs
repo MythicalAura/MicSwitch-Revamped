@@ -104,6 +104,18 @@ namespace MicSwitch
         {
             try
             {
+                // Properly stop the background hotkey thread: close HookForm so its message loop
+                // terminates gracefully, and dispose the tracker's subscriptions + hotkey pipeline
+                Container.Resolve<IComplexHotkeyTracker>()?.Dispose();
+                Log.Debug("ComplexHotkeyTracker was disposed");
+            }
+            catch (Exception ex)
+            {
+                Log.Debug("Failed to dispose ComplexHotkeyTracker", ex);
+            }
+
+            try
+            {
                 singleInstanceMutex?.ReleaseMutex();
                 Log.Debug("Single instance mutex was released");
             }
