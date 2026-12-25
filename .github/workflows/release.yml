@@ -137,10 +137,28 @@ jobs:
         env:
           VERSION: ${{ steps.version.outputs.version }}
         run: |
-          New-Item -ItemType Directory -Force -Path packaging/release | Out-Null
           $workspace = $env:GITHUB_WORKSPACE
-          .\squirrel-tools\tools\Squirrel.exe "--releasify=$workspace\packaging\packed\MicSwitch-Revamped.$env:VERSION.nupkg" -r "$workspace\packaging\release" -i "$workspace\Sources\MicSwitch\Resources\microphoneEnabled.ico" --setupIcon "$workspace\Sources\MicSwitch\Resources\microphoneEnabled.ico" -g "$workspace\Sources\MicSwitch\Resources\Splash.gif" --no-delta --no-msi
-          if ($LASTEXITCODE -ne 0) { throw "Squirrel releasify failed with exit code $LASTEXITCODE" }
+          New-Item -ItemType Directory -Force -Path "$workspace\packaging\release" | Out-Null
+          $nupkg = "$workspace\packaging\packed\MicSwitch-Revamped.$env:VERSION.nupkg"
+          $squirrel = Get-ChildItem "$workspace\squirrel-tools" -Recurse -Filter "Squirrel.exe" -ErrorAction SilentlyContinue |
+            Select-Object -First 1 -ExpandProperty FullName
+          Write-Host "squirrel exe: [$squirrel]"
+          Write-Host "nupkg: [$nupkg] exists=$(Test-Path $nupkg)"
+          if (-not $squirrel) { throw "Squirrel.exe was not found under squirrel-tools" }
+          if (-not (Test-Path $nupkg)) { throw "packed nupkg not found: $nupkg" }
+          # Start-Process instead of a direct call: the runner's first attempt produced no
+          # exit code at all, and Start-Process reports the child's exit code reliably
+          $proc = Start-Process -FilePath $squirrel -Wait -PassThru -NoNewWindow -ArgumentList @(
+            "--releasify=$nupkg",
+            "-r", "$workspace\packaging\release",
+            "-i", "$workspace\Sources\MicSwitch\Resources\microphoneEnabled.ico",
+            "--setupIcon", "$workspace\Sources\MicSwitch\Resources\microphoneEnabled.ico",
+            "-g", "$workspace\Sources\MicSwitch\Resources\Splash.gif",
+            "--no-delta", "--no-msi"
+          )
+          Write-Host "squirrel exit code: [$($proc.ExitCode)]"
+          if ($proc.ExitCode -ne 0) { throw "Squirrel releasify failed (exit code $($proc.ExitCode))" }
+          Get-ChildItem "$workspace\packaging\release" | ForEach-Object { Write-Host "release artifact: $($_.Name) ($([math]::Round($_.Length/1MB,1))MB)" }
 
       - name: Verify release artifacts
         shell: pwsh
