@@ -1,0 +1,181 @@
+using System.Linq;
+using MicSwitch.MainWindow.Models;
+using MicSwitch.Modularity;
+using Moq;
+using NUnit.Framework;
+using PoeShared.Logging;
+using PoeShared.Modularity;
+using PoeShared.Scaffolding;
+
+namespace MicSwitch.Tests.Modularity
+{
+    /// <summary>
+    ///     Tests for <see cref="ConfigMigrations"/> - the config format migrations
+    ///     extracted from App.ActualizeConfig (verbatim logic, logger injected).
+    /// </summary>
+    [TestFixture]
+    public class ConfigMigrationsFixture
+    {
+        private IFluentLog log;
+
+        [SetUp]
+        public void SetUp()
+        {
+            log = typeof(ConfigMigrationsFixture).PrepareLogger();
+        }
+
+        private static Mock<IConfigProvider<TConfig>> CreateProvider<TConfig>(TConfig actualConfig)
+            where TConfig : IPoeEyeConfig
+        {
+            var provider = new Mock<IConfigProvider<TConfig>>();
+            provider.SetupGet(x => x.ActualConfig).Returns(actualConfig);
+            return provider;
+        }
+
+        [Test]
+        public void ShouldMigrateReversedNotificationIntoTwoStateFormat()
+        {
+            var config = new MicSwitchConfig
+            {
+                // the legacy format had On/Off reversed
+                Notification = new TwoStateNotification { On = "OnSound", Off = "OffSound" }
+            };
+            var provider = CreateProvider(config);
+
+            ConfigMigrations.ActualizeMainConfig(log, provider.Object);
+
+            provider.Verify(x => x.Save(It.Is<MicSwitchConfig>(c =>
+                c.Notification == null &&
+                c.Notifications.On == "OffSound" &&
+                c.Notifications.Off == "OnSound")), Times.Once);
+        }
+
+        [Test]
+        public void ShouldNotSaveMainConfigWhenNotificationIsAlreadyMigrated()
+        {
+            var provider = CreateProvider(new MicSwitchConfig());
+
+            ConfigMigrations.ActualizeMainConfig(log, provider.Object);
+
+            provider.Verify(x => x.Save(It.IsAny<MicSwitchConfig>()), Times.Never);
+        }
+
+        [Test]
+        public void ShouldMigrateObsoleteHotkeysIntoHotkeyConfig()
+        {
+            var mainConfig = new MicSwitchConfig
+            {
+                MicrophoneHotkey = "F13",
+                MicrophoneHotkeyAlt = "F14",
+                SuppressHotkey = false,
+                MuteMode = MuteMode.PushToTalk
+            };
+            var mainProvider = CreateProvider(mainConfig);
+            var hotkeyProvider = CreateProvider(new MicSwitchHotkeyConfig());
+
+            ConfigMigrations.ActualizeHotkeyConfig(log, mainProvider.Object, hotkeyProvider.Object);
+
+            hotkeyProvider.Verify(x => x.Save(It.Is<MicSwitchHotkeyConfig>(c =>
+                c.Hotkey != null &&
+                c.Hotkey.Key == "F13" &&
+                c.Hotkey.AlternativeKey == "F14" &&
+                c.Hotkey.Suppress == false &&
+                c.MuteMode == MuteMode.PushToTalk)), Times.Once);
+            mainProvider.Verify(x => x.Save(It.Is<MicSwitchConfig>(c =>
+                c.MicrophoneHotkey == null &&
+                c.MicrophoneHotkeyAlt == null &&
+                c.SuppressHotkey == null &&
+                c.MuteMode == null)), Times.Once);
+        }
+
+        [Test]
+        public void ShouldNotMigrateHotkeysWhenSuppressHotkeyIsMissing()
+        {
+            var mainProvider = CreateProvider(new MicSwitchConfig());
+            var hotkeyProvider = CreateProvider(new MicSwitchHotkeyConfig());
+
+            ConfigMigrations.ActualizeHotkeyConfig(log, mainProvider.Object, hotkeyProvider.Object);
+
+            mainProvider.Verify(x => x.Save(It.IsAny<MicSwitchConfig>()), Times.Never);
+            hotkeyProvider.Verify(x => x.Save(It.IsAny<MicSwitchHotkeyConfig>()), Times.Never);
+        }
+
+        [Test]
+        public void ShouldKeepDefaultMuteModeWhenMainConfigHasNone()
+        {
+            var mainConfig = new MicSwitchConfig { SuppressHotkey = true };
+            var mainProvider = CreateProvider(mainConfig);
+            var hotkeyProvider = CreateProvider(new MicSwitchHotkeyConfig());
+
+            ConfigMigrations.ActualizeHotkeyConfig(log, mainProvider.Object, hotkeyProvider.Object);
+
+            // MicSwitchHotkeyConfig.MuteMode defaults to ToggleMute; migration must not touch it
+            hotkeyProvider.Verify(x => x.Save(It.Is<MicSwitchHotkeyConfig>(c => c.MuteMode == MuteMode.ToggleMute)), Times.Once);
+        }
+
+        [Test]
+        public void ShouldMigrateObsoleteOverlayIntoOverlayConfig()
+        {
+            var icon = new byte[] { 1, 2, 3 };
+            var mutedIcon = new byte[] { 4, 5 };
+            var mainConfig = new MicSwitchConfig
+            {
+                OverlayBounds = new System.Drawing.Rectangle(10, 20, 300, 400),
+                OverlayEnabled = false,
+                OverlayOpacity = 0.5f,
+                MicrophoneIcon = icon,
+                MutedMicrophoneIcon = mutedIcon,
+                OverlayLocation = new System.Windows.Point(1, 2),
+                OverlaySize = new System.Windows.Size(3, 4)
+            };
+            var mainProvider = CreateProvider(mainConfig);
+            var overlayProvider = CreateProvider(new MicSwitchOverlayConfig());
+
+            ConfigMigrations.ActualizeOverlayConfig(log, mainProvider.Object, overlayProvider.Object);
+
+            // icons are deep-copied by CloneJson, so compare contents, not references
+            overlayProvider.Verify(x => x.Save(It.Is<MicSwitchOverlayConfig>(c =>
+                c.OverlayBounds == new System.Drawing.Rectangle(10, 20, 300, 400) &&
+                c.OverlayVisibilityMode == OverlayVisibilityMode.Never &&
+                c.OverlayOpacity == 0.5f &&
+                c.MicrophoneIcon.SequenceEqual(icon) &&
+                c.MutedMicrophoneIcon.SequenceEqual(mutedIcon))), Times.Once);
+            mainProvider.Verify(x => x.Save(It.Is<MicSwitchConfig>(c =>
+                c.OverlayBounds == null &&
+                c.OverlayEnabled == null &&
+                c.OverlayOpacity == null &&
+                c.OverlayLocation == null &&
+                c.OverlaySize == null &&
+                c.MicrophoneIcon == null &&
+                c.MutedMicrophoneIcon == null)), Times.Once);
+        }
+
+        [Test]
+        public void ShouldMapEnabledOverlayToAlwaysVisibility()
+        {
+            var mainConfig = new MicSwitchConfig
+            {
+                OverlayBounds = new System.Drawing.Rectangle(),
+                OverlayEnabled = true
+            };
+            var mainProvider = CreateProvider(mainConfig);
+            var overlayProvider = CreateProvider(new MicSwitchOverlayConfig());
+
+            ConfigMigrations.ActualizeOverlayConfig(log, mainProvider.Object, overlayProvider.Object);
+
+            overlayProvider.Verify(x => x.Save(It.Is<MicSwitchOverlayConfig>(c => c.OverlayVisibilityMode == OverlayVisibilityMode.Always)), Times.Once);
+        }
+
+        [Test]
+        public void ShouldNotMigrateOverlayWhenBoundsAreMissing()
+        {
+            var mainProvider = CreateProvider(new MicSwitchConfig());
+            var overlayProvider = CreateProvider(new MicSwitchOverlayConfig());
+
+            ConfigMigrations.ActualizeOverlayConfig(log, mainProvider.Object, overlayProvider.Object);
+
+            mainProvider.Verify(x => x.Save(It.IsAny<MicSwitchConfig>()), Times.Never);
+            overlayProvider.Verify(x => x.Save(It.IsAny<MicSwitchOverlayConfig>()), Times.Never);
+        }
+    }
+}

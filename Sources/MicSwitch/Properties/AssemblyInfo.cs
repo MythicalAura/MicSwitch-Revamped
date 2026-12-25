@@ -5,6 +5,9 @@ using System.Windows;
 [assembly: ThemeInfo(ResourceDictionaryLocation.None, ResourceDictionaryLocation.SourceAssembly)]
 
 [assembly: InternalsVisibleTo("MicSwitch.Tests")]
+// Required for Moq/Castle DynamicProxy to create proxies over generics with internal
+// type arguments (e.g. IConfigProvider<MicSwitchConfig>) - see Moq's FAQ.
+[assembly: InternalsVisibleTo("DynamicProxyGenAssembly2")]
 
 [assembly: AssemblyProduct("MicSwitch")]
 [assembly: AssemblyVersion("0.0.0.0")]
