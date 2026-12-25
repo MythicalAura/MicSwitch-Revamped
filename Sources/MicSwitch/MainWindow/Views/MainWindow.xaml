@@ -35,6 +35,7 @@
                  UseLayoutRounding="True"
                  RenderOptions.EdgeMode="Aliased"
                  Title="{Binding Title}"
+                 TitleCharacterCasing="Normal"
                  MaxWidth="{Binding MaxSize.Width, Mode=OneWay}" 
                  MaxHeight="{Binding MaxSize.Height, Mode=OneWay}" 
                  MinWidth="{Binding MinSize.Width, Mode=OneWay}"
@@ -383,14 +384,6 @@
                         <ContentControl Content="{Binding MicrophoneController.HotkeyPushToMute}" />
                     </st:AutoGrid>
 
-                    <eye:ButtonEx Grid.ColumnSpan="2"
-                                  HorizontalAlignment="Left"
-                                  Command="{Binding MicrophoneController.ResetAllHotkeysCommand}"
-                                  Icon="&#xf0e2;"
-                                  Margin="0,5,0,0"
-                                  ToolTip="Clears the per-device hotkey bindings of every microphone device"
-                                  Content="Reset all hotkeys" />
-
                     <Separator Grid.ColumnSpan="2" />
 
                     <TextBlock Style="{StaticResource SettingsLabelStyle}" Text="Minimize on close:" />
@@ -443,25 +436,37 @@
                         </TextBlock>
                     </st:StackPanel>
 
-                    <DockPanel
-                        Margin="5,5"
-                        IsEnabled="{Binding ShowOverlaySettings}"
+                    <Separator Grid.ColumnSpan="2" />
+
+                    <StackPanel
+                        Orientation="Horizontal"
+                        HorizontalAlignment="Center"
+                        Margin="5"
                         Grid.ColumnSpan="2"
                         st:AutoGrid.RowHeightOverride="40">
-                        <eye:ButtonEx Command="{Binding ResetOverlayPositionCommand}"
+                        <eye:ButtonEx Command="{Binding MicrophoneController.ResetAllHotkeysCommand}"
                                       Icon="&#xf0e2;"
-                                      Content="Reset overlay" />
-                        <Grid DockPanel.Dock="Right" Margin="5,0,0,0">
-                            <eye:ButtonEx Command="{Binding ToggleOverlayLockCommand}" Margin="0"
-                                          Icon="&#xf09c;"
-                                          Visibility="{Binding Overlay.IsLocked, Converter={StaticResource TrueToVisibleFalseToCollapsedConverter}}"
-                                          Content="Unlock overlay" />
-                            <eye:ButtonEx Command="{Binding ToggleOverlayLockCommand}" Margin="0"
-                                          Icon="&#xf023;"
-                                          Visibility="{Binding Overlay.IsLocked, Converter={StaticResource TrueToCollapsedFalseToVisibleConverter}}"
-                                          Content="Lock overlay" />
-                        </Grid>
-                    </DockPanel>
+                                      ToolTip="Clears the per-device hotkey bindings of every microphone device"
+                                      Content="Reset all hotkeys" />
+                        <StackPanel Orientation="Horizontal"
+                                    Margin="5,0,0,0"
+                                    IsEnabled="{Binding ShowOverlaySettings}">
+                            <eye:ButtonEx Command="{Binding ResetOverlayPositionCommand}"
+                                          Icon="&#xf0e2;"
+                                          Margin="0,0,5,0"
+                                          Content="Reset overlay" />
+                            <Grid>
+                                <eye:ButtonEx Command="{Binding ToggleOverlayLockCommand}" Margin="0"
+                                              Icon="&#xf09c;"
+                                              Visibility="{Binding Overlay.IsLocked, Converter={StaticResource TrueToVisibleFalseToCollapsedConverter}}"
+                                              Content="Unlock overlay" />
+                                <eye:ButtonEx Command="{Binding ToggleOverlayLockCommand}" Margin="0"
+                                              Icon="&#xf023;"
+                                              Visibility="{Binding Overlay.IsLocked, Converter={StaticResource TrueToCollapsedFalseToVisibleConverter}}"
+                                              Content="Lock overlay" />
+                            </Grid>
+                        </StackPanel>
+                    </StackPanel>
                 </st:AutoGrid>
             </ScrollViewer>
         </DockPanel>

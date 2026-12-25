@@ -54,6 +54,13 @@ jobs:
         shell: pwsh
         run: ./PatchPropertyBinder.ps1
 
+      # The restart-race fix spans the PoeEye submodule junction (iXab3r/PoeEye - never
+      # pushed to): the spawn side (marker args in ApplicationUpdaterModel.Restart) is
+      # applied here; the wait side is tracked in Sources/MicSwitch/App.xaml.cs.
+      - name: Patch PoeEye submodule restart race fix
+        shell: pwsh
+        run: ./PatchPoeEyeRestart.ps1
+
       - name: Read version from AssemblyInfo.cs
         id: version
         shell: pwsh

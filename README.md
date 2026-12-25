@@ -44,15 +44,16 @@ Installers are not published for this fork yet; building from source takes a few
 2. `cd MicSwitch-Revamped`
 3. `git submodule update --init`
 4. `powershell -ExecutionPolicy Bypass -File PatchPropertyBinder.ps1`
-5. `InitSymlinks.cmd`
-6. `dotnet build Sources/MicSwitch/MicSwitch.csproj`
+5. `powershell -ExecutionPolicy Bypass -File PatchPoeEyeRestart.ps1`
+6. `InitSymlinks.cmd`
+7. `dotnet build Sources/MicSwitch/MicSwitch.csproj`
 
 Run the result: `Sources\bin\MicSwitch-Revamped.exe`.
 
 **Requirements:** Windows 10 x64 or later, and the [.NET 10 Desktop Runtime](https://dotnet.microsoft.com/download/dotnet/10.0).
 
 Notes:
-- Step 4 applies a known fix to one submodule; the script is idempotent and also runs in CI.
+- Steps 4-5 apply known fixes to two submodules; the scripts are idempotent and also run in CI.
 - Debug builds run without elevation, so development never triggers a UAC prompt.
 
 ## 🧪 Isolated testing mode

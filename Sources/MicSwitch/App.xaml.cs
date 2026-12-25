@@ -7,6 +7,7 @@ using MicSwitch.Modularity;
 using MicSwitch.Prism;
 using MicSwitch.Services;
 using PoeShared.Audio.ViewModels;
+using PoeShared.Logging;
 using PoeShared.Squirrel.Prism;
 using PoeShared.Squirrel.Updater;
 using Unity.Resolution;
@@ -22,6 +23,18 @@ namespace MicSwitch
         private static Mutex singleInstanceMutex;
 
         /// <summary>
+        ///     Marker the updater passes when it spawns the successor instance during a restart
+        ///     (see PoeShared.Squirrel's ApplicationUpdaterModel): the predecessor exits only after
+        ///     spawning, so the two processes briefly overlap. With the marker present, the gate
+        ///     waits for the predecessor to release the mutex instead of treating the overlap as
+        ///     a duplicate launch.
+        /// </summary>
+        private const string RestartMarker = "--restarting";
+
+        private static readonly TimeSpan RestartMutexWaitTimeout = TimeSpan.FromSeconds(15);
+        private static readonly TimeSpan RestartMutexPollInterval = TimeSpan.FromMilliseconds(250);
+
+        /// <summary>
         ///     Single-instance gate. A static constructor runs before the ApplicationBase constructor
         ///     (and therefore before IApplicationAccessor eagerly opens the exclusive ".running&lt;profile&gt;"
         ///     lock file), so a second instance of the same profile exits cleanly instead of crashing
@@ -32,11 +45,14 @@ namespace MicSwitch
             var appArguments = new AppArguments();
             var mutexId = BuildMutexId();
             var log = typeof(App).PrepareLogger();
-            log.Debug($"Acquiring single-instance mutex {mutexId} (profile: {appArguments.Profile})...");
+            var isRestart = Environment.GetCommandLineArgs()
+                .Skip(1)
+                .Any(x => string.Equals(x, RestartMarker, StringComparison.OrdinalIgnoreCase));
+            log.Debug($"Acquiring single-instance mutex {mutexId} (profile: {appArguments.Profile}, restart: {isRestart})...");
             singleInstanceMutex = new Mutex(false, mutexId);
             try
             {
-                if (!singleInstanceMutex.WaitOne(TimeSpan.Zero))
+                if (!AcquireSingleInstanceMutex(singleInstanceMutex, isRestart, log))
                 {
                     log.Error($"Application is already running (profile: {appArguments.Profile}), mutex: {mutexId}");
                     ShowAlreadyRunningWarning();
@@ -53,6 +69,30 @@ namespace MicSwitch
             }
         }
 
+        private static bool AcquireSingleInstanceMutex(Mutex mutex, bool isRestart, IFluentLog log)
+        {
+            if (!isRestart)
+            {
+                // A genuine second launch must fail fast with the "already running" notice
+                return mutex.WaitOne(TimeSpan.Zero);
+            }
+
+            // Restart in progress: the predecessor spawned us and is now shutting down, so give it
+            // time to release the mutex instead of rejecting the brief overlap
+            log.Info($"Restart detected - waiting up to {RestartMutexWaitTimeout.TotalSeconds:0} s for the predecessor to release the mutex...");
+            var deadline = DateTime.UtcNow + RestartMutexWaitTimeout;
+            while (DateTime.UtcNow < deadline)
+            {
+                if (mutex.WaitOne(RestartMutexPollInterval))
+                {
+                    return true;
+                }
+            }
+
+            log.Error("Timed out waiting for the predecessor to release the mutex during restart");
+            return false;
+        }
+
         private static string BuildMutexId()
         {
             // A single fixed name: only one MicSwitch may run at a time, regardless of the profile or
@@ -64,7 +104,13 @@ namespace MicSwitch
         private static void ShowAlreadyRunningWarning()
         {
             var assemblyName = Assembly.GetExecutingAssembly().GetName();
-            var title = $"{assemblyName.Name} v{assemblyName.Version}";
+            // Public version convention: x.y.z, the same as the window title and the release tags.
+            // The revision is only rendered when it is meaningful (0.1.2.0 -> 0.1.2)
+            var version = assemblyName.Version;
+            var versionText = version.Revision == 0
+                ? $"{version.Major}.{version.Minor}.{version.Build}"
+                : version.ToString();
+            var title = $"{assemblyName.Name} v{versionText}";
             MessageBox.Show("Application is already running !", title, MessageBoxButton.OK, MessageBoxImage.Warning);
         }
 

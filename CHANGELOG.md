@@ -5,6 +5,26 @@ All notable changes to **MicSwitch-Revamped** are documented in this file.
 The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/),
 and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
+## [0.1.2] - 2026-12-26
+
+### Fixed
+- **Restart handoff race**: after clicking Restart, the successor instance now
+  waits for the single-instance mutex instead of reporting a duplicate launch,
+  so the handoff no longer fails while the old instance is still shutting down.
+- **Debug-build restart**: debug builds restart themselves instead of the
+  elevated launcher stub, which failed with Win32 error 740 when started from
+  a non-elevated instance.
+- The **"already running"** notice shows the public x.y.z version instead of
+  the internal four-part version.
+
+### Changed
+- **Bottom actions** are grouped into one centered row (Reset all hotkeys,
+  Reset overlay, Unlock/Lock overlay) with a separator above it.
+- **Window height** growth is capped at the height where the settings scrollbar
+  disappears, so no dead space appears below the content.
+- The **title bar** renders the window title in normal case instead of forced
+  uppercase.
+
 ## [0.1.1] - 2026-12-25
 
 First release of MicSwitch-Revamped.

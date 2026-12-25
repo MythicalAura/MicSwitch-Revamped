@@ -2,9 +2,9 @@ name: Build
 
 on:
   push:
-    # master was renamed to main and the feature stack lives on dev/profiles;
-    # without both, the workflow never runs and the README build badge stays stale
-    branches: [main, dev/profiles]
+    # master was renamed to main; dev branches carry the feature stack, so the
+    # workflow covers any dev/* branch (badge + CI feedback before merges)
+    branches: [main, 'dev/**']
   pull_request:
     branches: [main]
   workflow_dispatch:
@@ -45,6 +45,13 @@ jobs:
       - name: Patch PropertyBinder submodule build bug
         shell: pwsh
         run: ./PatchPropertyBinder.ps1
+
+      # The restart-race fix spans the PoeEye submodule junction (iXab3r/PoeEye - never
+      # pushed to): the spawn side (marker args in ApplicationUpdaterModel.Restart) is
+      # applied here; the wait side is tracked in Sources/MicSwitch/App.xaml.cs.
+      - name: Patch PoeEye submodule restart race fix
+        shell: pwsh
+        run: ./PatchPoeEyeRestart.ps1
 
       - name: Build (MicSwitch)
         run: dotnet build Sources/MicSwitch/MicSwitch.csproj -c Debug --nologo

@@ -350,9 +350,17 @@ namespace MicSwitch.MainWindow.ViewModels
 
         public Size MinSize { get; } = new Size(600, 430);
 
-        public Size MaxSize { get; } = new Size(900, 980);
+        /// <summary>
+        ///     The Y cap is the height at which the settings content fits exactly and the ScrollViewer's
+        ///     vertical scrollbar disappears (measured at 96 DPI: 645 px; below that the content scrolls).
+        ///     A taller cap only stretched the rows and left dead space above the bottom button row, so
+        ///     vertical growth stops where the scrollbar disappears. Re-measure after layout changes by
+        ///     resizing the window until the scrollbar goes away.
+        /// </summary>
+        public Size MaxSize { get; } = new Size(900, 645);
 
-        public Size DefaultSize { get; } = new Size(600, 680);
+        // The default opens at the cap: the "everything fits, no scrollbar" size
+        public Size DefaultSize { get; } = new Size(600, 645);
 
         private async Task PlaySoundCommandExecuted()
         {
