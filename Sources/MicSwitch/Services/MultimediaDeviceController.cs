@@ -110,7 +110,11 @@ namespace MicSwitch.Services
                 }
                 if (!SynchronizationIsEnabled)
                 {
-                    throw new InvalidOperationException($"Synchronization is disabled for device {DeviceId}");
+                    // Mute is always applied (see IMMDeviceController docs); volume changes are ignored
+                    // when two-way synchronization is disabled. Callers normally guard this themselves,
+                    // so this is a defensive no-op rather than a crash.
+                    Log.WithSuffix(DeviceId).Warn($"Ignoring volume change to {value.Value}: synchronization is disabled for device {DeviceId}");
+                    return;
                 }
                 
                 var endpoint = MixerControl?.AudioEndpointVolume;

@@ -14,8 +14,6 @@ using PoeShared.Squirrel.Updater;
 using Application = System.Windows.Application;
 using Size = System.Windows.Size;
 
-#pragma warning disable 1998
-
 namespace MicSwitch.MainWindow.ViewModels
 {
     internal class MainWindowViewModel : DisposableReactiveObject, IMainWindowViewModel
@@ -57,7 +55,6 @@ namespace MicSwitch.MainWindow.ViewModels
             IOutputControllerViewModel outputController,
             IOverlayWindowController overlayWindowController,
             IWaveOutDeviceSelectorViewModel waveOutDeviceSelector,
-            IAudioNotificationsManager audioNotificationsManager,
             IFactory<IAudioNotificationSelectorViewModel> audioSelectorFactory,
             IApplicationUpdaterViewModel appUpdater,
             [Dependency(WellKnownWindows.MainWindow)] IWindowTracker mainWindowTracker,
@@ -148,7 +145,7 @@ namespace MicSwitch.MainWindow.ViewModels
                     Log.Debug($"Playing notification {notificationToPlay}, volume: {AudioNotificationVolume}");
                     try
                     {
-                        await audioNotificationsManager.PlayNotification(notificationToPlay, AudioNotificationVolume, token);
+                        await notificationsManager.PlayNotification(notificationToPlay, AudioNotificationVolume, token);
                         Log.Debug($"Played notification {notificationToPlay}");
                     }
                     catch (Exception ex)
@@ -412,7 +409,7 @@ namespace MicSwitch.MainWindow.ViewModels
 
         public bool IsDebugMode => appArguments.IsDebugMode;
         
-        private async Task ToggleOverlayCommandExecuted()
+        private Task ToggleOverlayCommandExecuted()
         {
             if (Overlay.IsLocked && Overlay.UnlockWindowCommand.CanExecute(null))
             {
@@ -422,16 +419,18 @@ namespace MicSwitch.MainWindow.ViewModels
             {
                 Overlay.LockWindowCommand.Execute(null);
             }
+            return Task.CompletedTask;
         }
 
-        private async Task ExitAppCommandExecuted()
+        private Task ExitAppCommandExecuted()
         {
             Log.Debug("Closing application");
             configProvider.Save(configProvider.ActualConfig);
             Application.Current.Shutdown();
+            return Task.CompletedTask;
         }
 
-        private async Task ShowAppCommandExecuted()
+        private Task ShowAppCommandExecuted()
         {
             if (Visibility != Visibility.Visible)
             {
@@ -443,6 +442,7 @@ namespace MicSwitch.MainWindow.ViewModels
                 Log.Debug($"Hiding application, currents state: {Visibility}");
                 viewController.Hide();
             }
+            return Task.CompletedTask;
         }
 
         private void HandleWindowClosing(IViewController viewController, CancelEventArgs args)
@@ -482,26 +482,27 @@ namespace MicSwitch.MainWindow.ViewModels
             overlayConfigProvider.Save(config);
         }
 
-        private async Task ResetMicrophoneIconsCommandExecuted()
+        private Task ResetMicrophoneIconsCommandExecuted()
         {
             var config = overlayConfigProvider.ActualConfig.CloneJson();
             config.MicrophoneIcon = null;
             config.MutedMicrophoneIcon = null;
             overlayConfigProvider.Save(config);
+            return Task.CompletedTask;
         }
 
-        private async Task RunAtLoginCommandExecuted(bool runAtLogin)
+        private Task RunAtLoginCommandExecuted(bool runAtLogin)
         {
             if (appArguments.IsIsolated())
             {
                 Log.Warn("Autostart registration is disabled in isolated mode");
-                return;
+                return Task.CompletedTask;
             }
 
             if (startupManager == null)
             {
                 Log.Warn("Startup manager is not initialized, autostart toggle is unavailable");
-                return;
+                return Task.CompletedTask;
             }
 
             if (runAtLogin)
@@ -526,12 +527,14 @@ namespace MicSwitch.MainWindow.ViewModels
                     Log.Info("Application successfully removed from Auto-start");
                 }
             }
+            return Task.CompletedTask;
         }
 
-        private async Task ResetOverlayPositionCommandExecuted()
+        private Task ResetOverlayPositionCommandExecuted()
         {
             Log.Debug($"Resetting overlay position, current size: {Overlay.NativeBounds}");
             Overlay.ResetToDefault();
+            return Task.CompletedTask;
         }
 
         private async Task OpenAppDataDirectory()
@@ -539,13 +542,13 @@ namespace MicSwitch.MainWindow.ViewModels
             await Task.Run(() => Process.Start(ExplorerExecutablePath, appArguments.AppDataDirectory));
         }
 
-        private async Task AddSoundCommandExecuted()
+        private Task AddSoundCommandExecuted()
         {
             Log.Info($"Showing OpenFileDialog to user");
 
             var op = new OpenFileDialog
             {
-                Title = "Select an image", 
+                Title = "Select a sound", 
                 InitialDirectory = !string.IsNullOrEmpty(LastOpenedDirectory) && Directory.Exists(LastOpenedDirectory) 
                     ? LastOpenedDirectory
                     : Environment.GetFolderPath(Environment.SpecialFolder.CommonMusic),
@@ -556,13 +559,14 @@ namespace MicSwitch.MainWindow.ViewModels
 
             if (op.ShowDialog() != true)
             {
-                return;
+                return Task.CompletedTask;
             }
 
             Log.Debug($"Adding notification {op.FileName}");
             LastOpenedDirectory = Path.GetDirectoryName(op.FileName);
             var notification = notificationsManager.AddFromFile(new FileInfo(op.FileName));
             Log.Debug($"Added notification {notification}, list of notifications: {notificationsManager.Notifications.JoinStrings(", ")}");
+            return Task.CompletedTask;
         }
 
         private static async Task<byte[]> SelectIcon()

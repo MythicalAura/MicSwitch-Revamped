@@ -146,11 +146,6 @@ internal abstract class MediaControllerBase<TConfig> : DisposableReactiveObjectW
                 {
                     result.Add(hotkeyEditor.AlternativeKey);
                 }
-
-                if (result.Hotkeys.Any())
-                {
-                    owner.IsEnabled = true;
-                }
             }, owner.Log.HandleUiException)
             .AddTo(owner.Anchors);
         return result.AddTo(owner.Anchors);
@@ -188,7 +183,7 @@ internal abstract class MediaControllerBase<TConfig> : DisposableReactiveObjectW
         return result;
     }
 
-    private async Task MuteMicrophoneCommandExecuted(object arg)
+    private Task MuteMicrophoneCommandExecuted(object arg)
     {
         var mute = arg switch
         {
@@ -197,5 +192,6 @@ internal abstract class MediaControllerBase<TConfig> : DisposableReactiveObjectW
         };
         Log.Debug($"{(mute == true ? "Muting" : "Un-muting")} microphone {deviceController.DeviceId}");
         deviceController.Mute = mute;
+        return Task.CompletedTask;
     }
 }

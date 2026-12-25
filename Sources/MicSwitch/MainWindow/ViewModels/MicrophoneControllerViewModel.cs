@@ -112,12 +112,12 @@ internal sealed class MicrophoneControllerViewModel : MediaControllerBase<MicSwi
                 switch (MuteMode)
                 {
                     case MuteMode.PushToTalk:
-                        Log.Debug($"{MuteMode} mute mode is enabled, un-muting microphone");
+                        Log.Debug($"{MuteMode} mute mode is enabled, muting microphone");
                         Controller.Mute = true;
                         break;
                     case MuteMode.PushToMute:
+                        Log.Debug($"{MuteMode} mute mode is enabled, un-muting microphone");
                         Controller.Mute = false;
-                        Log.Debug($"{MuteMode} mute mode is enabled, muting microphone");
                         break;
                     case MuteMode.ToggleMute when InitialMicrophoneState == MicrophoneState.Mute:
                         Log.Debug($"{MuteMode} enabled, muting microphone");
