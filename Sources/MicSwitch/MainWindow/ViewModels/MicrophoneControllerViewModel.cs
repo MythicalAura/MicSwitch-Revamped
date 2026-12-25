@@ -10,16 +10,19 @@ namespace MicSwitch.MainWindow.ViewModels;
 internal sealed class MicrophoneControllerViewModel : MediaControllerBase<MicSwitchHotkeyConfig>, IMicrophoneControllerViewModel
 {
     private readonly IConfigProvider<MicSwitchConfig> configProvider;
+    private readonly IConfigProvider<MicSwitchHotkeyConfig> hotkeyConfigProvider;
     private static readonly Binder<MicrophoneControllerViewModel> Binder = new();
 
-    static MicrophoneControllerViewModel()
-    {
-    }
+    private readonly List<(Func<DeviceHotkeyBindings, HotkeyConfig> Get, Action<DeviceHotkeyBindings, HotkeyConfig> Set, IHotkeyEditorViewModel Editor)> hotkeySlots = new();
+    private readonly ObservableCollection<MMDeviceId> selectableDevices = new();
+
+    // Guards the save path while the editors are being reloaded after a device switch or a config save,
+    // so reloading never feeds back into a config write
+    private bool reloadingHotkeys;
 
     public MicrophoneControllerViewModel(
         IMMCaptureDeviceProvider deviceProvider,
         IFactory<IMMDeviceControllerEx, IMMDeviceProvider> deviceControllerFactory,
-        IComplexHotkeyTracker hotkeyTracker,
         IFactory<IHotkeyTracker> hotkeyTrackerFactory,
         IFactory<IHotkeyEditorViewModel> hotkeyEditorFactory,
         IConfigProvider<MicSwitchConfig> configProvider,
@@ -27,58 +30,41 @@ internal sealed class MicrophoneControllerViewModel : MediaControllerBase<MicSwi
         [Dependency(WellKnownSchedulers.UI)] IScheduler uiScheduler) : base(deviceProvider, deviceControllerFactory.Create(deviceProvider), hotkeyTrackerFactory, hotkeyEditorFactory, hotkeyConfigProvider, uiScheduler)
     {
         this.configProvider = configProvider;
-        Hotkey = PrepareHotkey("Mute/Un-mute microphone", x => x.Hotkey, (config, hotkeyConfig) => config.Hotkey = hotkeyConfig);
-        HotkeyToggle = PrepareHotkey("Toggle microphone state", x => x.HotkeyForToggle, (config, hotkeyConfig) => config.HotkeyForToggle = hotkeyConfig);
-        HotkeyMute = PrepareHotkey("Mute microphone", x => x.HotkeyForMute, (config, hotkeyConfig) => config.HotkeyForMute = hotkeyConfig);
-        HotkeyUnmute = PrepareHotkey("Un-mute microphone", x => x.HotkeyForUnmute, (config, hotkeyConfig) => config.HotkeyForUnmute = hotkeyConfig);
-        HotkeyPushToMute = PrepareHotkey("Push-To-Mute", x => x.HotkeyForPushToMute, (config, hotkeyConfig) => config.HotkeyForPushToMute = hotkeyConfig);
-        HotkeyPushToTalk = PrepareHotkey("Push-To-Talk", x => x.HotkeyForPushToTalk, (config, hotkeyConfig) => config.HotkeyForPushToTalk = hotkeyConfig);
-         
-        PrepareTracker(HotkeyMode.Click, HotkeyToggle)
-            .ObservableForProperty(x => x.IsActive, skipInitial: true)
-            .SubscribeSafe(x =>
-            {
-                Log.Debug($"[{x.Sender}] Toggling microphone state: {Controller}");
-                Controller.Mute = !Controller.Mute;
-            }, Log.HandleUiException)
+        this.hotkeyConfigProvider = hotkeyConfigProvider;
+
+        // The hotkey editors always show and edit the bindings of the currently selected device
+        Hotkey = PrepareDeviceHotkey("Mute/Un-mute microphone (selected device)", x => x.Hotkey, (entry, value) => entry.Hotkey = value);
+        HotkeyToggle = PrepareDeviceHotkey("Toggle microphone state", x => x.HotkeyForToggle, (entry, value) => entry.HotkeyForToggle = value);
+        HotkeyMute = PrepareDeviceHotkey("Mute microphone", x => x.HotkeyForMute, (entry, value) => entry.HotkeyForMute = value);
+        HotkeyUnmute = PrepareDeviceHotkey("Un-mute microphone", x => x.HotkeyForUnmute, (entry, value) => entry.HotkeyForUnmute = value);
+        HotkeyPushToMute = PrepareDeviceHotkey("Push-To-Mute", x => x.HotkeyForPushToMute, (entry, value) => entry.HotkeyForPushToMute = value);
+        HotkeyPushToTalk = PrepareDeviceHotkey("Push-To-Talk", x => x.HotkeyForPushToTalk, (entry, value) => entry.HotkeyForPushToTalk = value);
+
+        ResetAllHotkeysCommand = CommandWrapper.Create<object>(_ => ResetAllHotkeys());
+
+        // Device list shown in the combo: live devices plus devices that only exist in the stored
+        // bindings (labelled as disconnected), so their hotkeys stay viewable and editable
+        SelectableDevices = new AutoCompleteSuggestionProvider<MMDeviceId>(selectableDevices);
+        Devices.ToObservableChangeSet()
+            .ObserveOn(uiScheduler)
+            .SubscribeSafe(_ => RefreshSelectableDevices(), Log.HandleUiException)
             .AddTo(Anchors);
 
-        PrepareTracker(HotkeyMode.Hold, HotkeyMute)
-            .ObservableForProperty(x => x.IsActive, skipInitial: true)
-            .Where(x => x.Value)
-            .SubscribeSafe(x =>
-            {
-                Log.Debug($"[{x.Sender}] Muting microphone: {Controller}");
-                Controller.Mute = true;
-            }, Log.HandleUiException)
+        hotkeyConfigProvider.ListenTo(x => x.DeviceHotkeys)
+            .ObserveOn(uiScheduler)
+            .SubscribeSafe(_ => RefreshSelectableDevices(), Log.HandleUiException)
             .AddTo(Anchors);
 
-        PrepareTracker(HotkeyMode.Hold, HotkeyUnmute)
-            .ObservableForProperty(x => x.IsActive, skipInitial: true)
-            .Where(x => x.Value)
-            .SubscribeSafe(x =>
-            {
-                Log.Debug($"[{x.Sender}] Un-muting microphone: {Controller}");
-                Controller.Mute = false;
-            }, Log.HandleUiException)
+        Observable.Merge(
+                this.WhenAnyValue(x => x.DeviceId).ToUnit(),
+                hotkeyConfigProvider.ListenTo(x => x.DeviceHotkeys).ToUnit())
+            .ObserveOn(uiScheduler)
+            .SubscribeSafe(_ => ReloadDeviceHotkeyEditors(), Log.HandleUiException)
             .AddTo(Anchors);
 
-        PrepareTracker(HotkeyMode.Hold, HotkeyPushToTalk)
-            .ObservableForProperty(x => x.IsActive, skipInitial: true)
-            .SubscribeSafe(x =>
-            {
-                Log.Debug($"[{x.Sender}] Processing push-to-talk hotkey for microphone: {Controller}");
-                Controller.Mute = !x.Value;
-            }, Log.HandleUiException)
-            .AddTo(Anchors);
-
-        PrepareTracker(HotkeyMode.Hold, HotkeyPushToMute)
-            .ObservableForProperty(x => x.IsActive, skipInitial: true)
-            .SubscribeSafe(x =>
-            {
-                Log.Debug($"[{x.Sender}] Processing push-to-mute hotkey for microphone: {Controller}");
-                Controller.Mute = x.Value;
-            }, Log.HandleUiException)
+        Observable.Merge(hotkeySlots.Select(slot => slot.Editor.ObservableForProperty(x => x.Properties, skipInitial: true).ToUnit()))
+            .Throttle(ConfigThrottlingTimeout)
+            .SubscribeSafe(() => SaveDeviceHotkeyBindings(), Log.HandleUiException)
             .AddTo(Anchors);
 
         hotkeyConfigProvider.ListenTo(x => x.MuteMode)
@@ -100,7 +86,7 @@ internal sealed class MicrophoneControllerViewModel : MediaControllerBase<MicSwi
         configProvider.ListenTo(x => x.VolumeControlEnabled)
             .SubscribeSafe(x => VolumeControlIsEnabled = x, Log.HandleException)
             .AddTo(Anchors);
-        
+
         configProvider.ListenTo(x => x.MicrophoneLineId)
             .SubscribeSafe(x => DeviceId = x, Log.HandleException)
             .AddTo(Anchors);
@@ -122,26 +108,14 @@ internal sealed class MicrophoneControllerViewModel : MediaControllerBase<MicSwi
             }, Log.HandleUiException)
             .AddTo(Anchors);
 
-        hotkeyTracker
-            .WhenAnyValue(x => x.IsActive)
-            .Skip(1)
-            .SubscribeSafe(async isActive =>
-            {
-                Log.Debug($"Handling hotkey press (isActive: {isActive}), mute mode: {MuteMode}");
-                Controller.Mute = MuteModePolicy.GetHotkeyMute(MuteMode, isActive, Controller.Mute);
-            }, Log.HandleUiException)
-            .AddTo(Anchors);
-
         Observable.Merge(
                 this.ObservableForProperty(x => x.MuteMode, skipInitial: true).ToUnit(),
                 this.ObservableForProperty(x => x.IsEnabled, skipInitial: true).ToUnit(),
-                this.ObservableForProperty(x => x.InitialMicrophoneState, skipInitial: true).ToUnit(),
-                Hotkey.ObservableForProperty(x => x.Properties, skipInitial: true).ToUnit())
+                this.ObservableForProperty(x => x.InitialMicrophoneState, skipInitial: true).ToUnit())
             .Throttle(ConfigThrottlingTimeout)
             .SubscribeSafe(() =>
             {
                 var hotkeyConfig = hotkeyConfigProvider.ActualConfig.CloneJson();
-                hotkeyConfig.Hotkey = Hotkey.Properties;
                 hotkeyConfig.MuteMode = MuteMode;
                 hotkeyConfig.EnableAdvancedHotkeys = IsEnabled;
                 hotkeyConfig.InitialMicrophoneState = InitialMicrophoneState;
@@ -184,11 +158,12 @@ internal sealed class MicrophoneControllerViewModel : MediaControllerBase<MicSwi
                     Log.Debug(() => $"Propagating volume from previous controller {x.Previous}: {x.Previous.Volume}");
                     x.Current.Volume = x.Previous.Volume;
                 }
-                
+
                 Log.Debug(() => $"Propagating Mute state from previous controller {x.Previous}: {x.Previous.Mute}");
                 x.Current.Mute = x.Previous.Mute;
             }, Log.HandleUiException)
             .AddTo(Anchors);
+
         Binder.Attach(this).AddTo(Anchors);
     }
 
@@ -207,4 +182,131 @@ internal sealed class MicrophoneControllerViewModel : MediaControllerBase<MicSwi
     public IHotkeyEditorViewModel HotkeyPushToMute { get; }
 
     public MicrophoneState InitialMicrophoneState { get; set; }
+
+    /// <summary>
+    ///     Suggestions for the microphone combo: live devices plus devices that only exist in the
+    ///     stored per-device bindings (suffixed with "(disconnected)"), so stored hotkeys can still
+    ///     be reviewed and edited while a device is unplugged.
+    /// </summary>
+    public IComboSuggestionProvider SelectableDevices { get; }
+
+    public CommandWrapper ResetAllHotkeysCommand { get; }
+
+    private IHotkeyEditorViewModel PrepareDeviceHotkey(
+        string description,
+        Func<DeviceHotkeyBindings, HotkeyConfig> getter,
+        Action<DeviceHotkeyBindings, HotkeyConfig> setter)
+    {
+        var editor = HotkeyEditorFactory.Create();
+        editor.Description = description;
+        hotkeySlots.Add((getter, setter, editor));
+        editor.AddTo(Anchors);
+        return editor;
+    }
+
+    private void ReloadDeviceHotkeyEditors()
+    {
+        var entry = CurrentDeviceBindings();
+        reloadingHotkeys = true;
+        try
+        {
+            foreach (var slot in hotkeySlots)
+            {
+                slot.Editor.Load(slot.Get(entry ?? new DeviceHotkeyBindings()));
+            }
+        }
+        finally
+        {
+            reloadingHotkeys = false;
+        }
+    }
+
+    private DeviceHotkeyBindings CurrentDeviceBindings()
+    {
+        if (DeviceId.IsEmpty)
+        {
+            return null;
+        }
+
+        return hotkeyConfigProvider.ActualConfig.DeviceHotkeys != null &&
+               hotkeyConfigProvider.ActualConfig.DeviceHotkeys.TryGetValue(DeviceId.LineId, out var entry)
+            ? entry
+            : null;
+    }
+
+    private void SaveDeviceHotkeyBindings()
+    {
+        if (reloadingHotkeys || DeviceId.IsEmpty)
+        {
+            return;
+        }
+
+        // The editor round-trip (Load -> Properties -> throttled save) fires on every device switch
+        // and config reload: only persist when at least one slot has a real gesture, otherwise
+        // unbound devices would accumulate inert all-"None" entries (and phantom "(disconnected)"
+        // combo suggestions later on)
+        var anyBound = hotkeySlots.Any(
+            slot => slot.Editor.Key is { IsEmpty: false } || slot.Editor.AlternativeKey is { IsEmpty: false });
+
+        var config = hotkeyConfigProvider.ActualConfig.CloneJson();
+        var bindings = config.DeviceHotkeys ??= new Dictionary<string, DeviceHotkeyBindings>();
+        var hasEntry = bindings.TryGetValue(DeviceId.LineId, out var entry);
+
+        if (!anyBound)
+        {
+            if (hasEntry)
+            {
+                // All gestures for this device were cleared: drop the entry instead of storing "None"s
+                bindings.Remove(DeviceId.LineId);
+                hotkeyConfigProvider.Save(config);
+                Log.Debug(() => $"Per-device hotkey bindings of '{DeviceId.LineId}' were cleared (no gestures left)");
+            }
+
+            return;
+        }
+
+        entry ??= new DeviceHotkeyBindings();
+        foreach (var slot in hotkeySlots)
+        {
+            slot.Set(entry, slot.Editor.Properties);
+        }
+
+        bindings[DeviceId.LineId] = entry;
+        hotkeyConfigProvider.Save(config);
+    }
+
+    private void ResetAllHotkeys()
+    {
+        var config = hotkeyConfigProvider.ActualConfig.CloneJson();
+        config.DeviceHotkeys = new Dictionary<string, DeviceHotkeyBindings>();
+        hotkeyConfigProvider.Save(config);
+        ReloadDeviceHotkeyEditors();
+        Log.Info("All per-device hotkey bindings were reset");
+    }
+
+    private void RefreshSelectableDevices()
+    {
+        selectableDevices.Clear();
+        foreach (var device in Devices)
+        {
+            selectableDevices.Add(device);
+        }
+
+        var live = new HashSet<string>(Devices.Select(x => x.LineId));
+        var bindings = hotkeyConfigProvider.ActualConfig.DeviceHotkeys;
+        if (bindings == null)
+        {
+            return;
+        }
+
+        foreach (var lineId in bindings.Keys)
+        {
+            if (live.Contains(lineId))
+            {
+                continue;
+            }
+
+            selectableDevices.Add(new MMDeviceId(lineId, $"{lineId} (disconnected)"));
+        }
+    }
 }

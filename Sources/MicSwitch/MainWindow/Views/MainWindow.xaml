@@ -100,7 +100,7 @@
                         <editors:AutoCompleteComboBox st:StackPanel.Fill="Fill"
                                                       HorizontalAlignment="Stretch" VerticalAlignment="Center"
                                                       ToolTip="Microphone line"
-                                                      Provider="{Binding MicrophoneController.KnownDevices}"
+                                                      Provider="{Binding MicrophoneController.SelectableDevices}"
                                                       Text="{Binding MicrophoneController.DeviceId.Name, Mode=OneWay, UpdateSourceTrigger=PropertyChanged}"
                                                       SelectedItem="{Binding MicrophoneController.DeviceId, Mode=TwoWay, UpdateSourceTrigger=PropertyChanged}">
                             <editors:AutoCompleteComboBox.ItemTemplate>
@@ -312,7 +312,8 @@
                             Content="Un-mute" />
                     </st:StackPanel>
 
-                    <TextBlock Style="{StaticResource SettingsLabelStyle}" Text="Hotkey:" />
+                    <TextBlock Style="{StaticResource SettingsLabelStyle}" Text="Hotkey:"
+                               ToolTip="These keys are bound to the selected microphone only - switch the device above to edit or add its hotkeys" />
                     <ContentPresenter Content="{Binding MicrophoneController.Hotkey}"
                                       st:AutoGrid.RowHeightOverride="50" />
 
@@ -342,6 +343,14 @@
                         <TextBlock Style="{StaticResource SettingsLabelStyle}" Text="for Push-to-Mute:" />
                         <ContentControl Content="{Binding MicrophoneController.HotkeyPushToMute}" />
                     </st:AutoGrid>
+
+                    <eye:ButtonEx Grid.ColumnSpan="2"
+                                  HorizontalAlignment="Left"
+                                  Command="{Binding MicrophoneController.ResetAllHotkeysCommand}"
+                                  Icon="&#xf0e2;"
+                                  Margin="0,5,0,0"
+                                  ToolTip="Clears the per-device hotkey bindings of every microphone device"
+                                  Content="Reset all hotkeys" />
 
                     <Separator Grid.ColumnSpan="2" />
                     

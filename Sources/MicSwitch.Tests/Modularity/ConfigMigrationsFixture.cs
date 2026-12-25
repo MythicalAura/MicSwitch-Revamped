@@ -3,6 +3,7 @@ using MicSwitch.MainWindow.Models;
 using MicSwitch.Modularity;
 using Moq;
 using NUnit.Framework;
+using PoeShared.Audio.Models;
 using PoeShared.Logging;
 using PoeShared.Modularity;
 using PoeShared.Scaffolding;
@@ -164,6 +165,62 @@ namespace MicSwitch.Tests.Modularity
             ConfigMigrations.ActualizeOverlayConfig(log, mainProvider.Object, overlayProvider.Object);
 
             overlayProvider.Verify(x => x.Save(It.Is<MicSwitchOverlayConfig>(c => c.OverlayVisibilityMode == OverlayVisibilityMode.Always)), Times.Once);
+        }
+
+        [Test]
+        public void ShouldMigrateLegacyHotkeysIntoSelectedDeviceBinding()
+        {
+            var mainConfig = new MicSwitchConfig { MicrophoneLineId = new MMDeviceId("line-1", "Mic 1") };
+            var mainProvider = CreateProvider(mainConfig);
+            var hotkeyConfig = new MicSwitchHotkeyConfig
+            {
+                Version = 1,
+                Hotkey = new HotkeyConfig { Key = "M", AlternativeKey = "N" },
+                HotkeyForToggle = new HotkeyConfig { Key = "T" }
+            };
+            var hotkeyProvider = CreateProvider(hotkeyConfig);
+
+            ConfigMigrations.ActualizePerDeviceHotkeyConfig(log, mainProvider.Object, hotkeyProvider.Object);
+
+            hotkeyProvider.Verify(x => x.Save(It.Is<MicSwitchHotkeyConfig>(c =>
+                c.Version == 2 &&
+                c.Hotkey == null &&
+                c.HotkeyForToggle == null &&
+                c.DeviceHotkeys.Count == 1 &&
+                c.DeviceHotkeys.ContainsKey("line-1") &&
+                c.DeviceHotkeys["line-1"].Hotkey.Key == "M" &&
+                c.DeviceHotkeys["line-1"].Hotkey.AlternativeKey == "N" &&
+                c.DeviceHotkeys["line-1"].HotkeyForToggle.Key == "T")), Times.Once);
+        }
+
+        [Test]
+        public void ShouldMigrateLegacyHotkeysIntoAllDevicesBindingWhenSelectionIsEmpty()
+        {
+            var mainProvider = CreateProvider(new MicSwitchConfig());
+            var hotkeyConfig = new MicSwitchHotkeyConfig
+            {
+                Version = 1,
+                Hotkey = new HotkeyConfig { Key = "M" }
+            };
+            var hotkeyProvider = CreateProvider(hotkeyConfig);
+
+            ConfigMigrations.ActualizePerDeviceHotkeyConfig(log, mainProvider.Object, hotkeyProvider.Object);
+
+            hotkeyProvider.Verify(x => x.Save(It.Is<MicSwitchHotkeyConfig>(c =>
+                c.Version == 2 &&
+                c.DeviceHotkeys.ContainsKey(MMDeviceId.All.LineId) &&
+                c.DeviceHotkeys[MMDeviceId.All.LineId].Hotkey.Key == "M")), Times.Once);
+        }
+
+        [Test]
+        public void ShouldNotMigratePerDeviceHotkeysWhenAlreadyVersion2()
+        {
+            var mainProvider = CreateProvider(new MicSwitchConfig());
+            var hotkeyProvider = CreateProvider(new MicSwitchHotkeyConfig()); // Version defaults to 2
+
+            ConfigMigrations.ActualizePerDeviceHotkeyConfig(log, mainProvider.Object, hotkeyProvider.Object);
+
+            hotkeyProvider.Verify(x => x.Save(It.IsAny<MicSwitchHotkeyConfig>()), Times.Never);
         }
 
         [Test]

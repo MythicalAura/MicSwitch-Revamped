@@ -105,6 +105,8 @@ internal abstract class MediaControllerBase<TConfig> : DisposableReactiveObjectW
             consumer).AddTo(Anchors);
     }
 
+    protected IFactory<IHotkeyEditorViewModel> HotkeyEditorFactory => hotkeyEditorFactory;
+
     protected IHotkeyTracker PrepareTracker(
         HotkeyMode hotkeyMode,
         IHotkeyEditorViewModel hotkeyEditor)

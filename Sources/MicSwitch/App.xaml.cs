@@ -81,7 +81,7 @@ namespace MicSwitch
             Container
                 .RegisterSingleton<IOutputControllerViewModel, OutputControllerViewModel>()
                 .RegisterSingleton<IMicSwitchOverlayViewModel, MicSwitchOverlayViewModel>()
-                .RegisterSingleton<IComplexHotkeyTracker, ComplexHotkeyTracker>()
+                .RegisterSingleton<IDeviceHotkeyManager, DeviceHotkeyManager>()
                 .RegisterSingleton<IMicrophoneControllerViewModel, MicrophoneControllerViewModel>()
                 .RegisterSingleton<IMainWindowViewModel, MainWindowViewModel>()
                 .RegisterSingleton<IImageProvider, ImageProvider>()
@@ -104,14 +104,13 @@ namespace MicSwitch
         {
             try
             {
-                // Properly stop the background hotkey thread: close HookForm so its message loop
-                // terminates gracefully, and dispose the tracker's subscriptions + hotkey pipeline
-                Container.Resolve<IComplexHotkeyTracker>()?.Dispose();
-                Log.Debug("ComplexHotkeyTracker was disposed");
+                // Stop the per-device hotkey trackers and release the device controllers they own
+                Container.Resolve<IDeviceHotkeyManager>()?.Dispose();
+                Log.Debug("DeviceHotkeyManager was disposed");
             }
             catch (Exception ex)
             {
-                Log.Debug("Failed to dispose ComplexHotkeyTracker", ex);
+                Log.Debug("Failed to dispose DeviceHotkeyManager", ex);
             }
 
             try
@@ -168,6 +167,13 @@ namespace MicSwitch
             ActualizeConfig(mainConfigProvider, overlayConfigProvider);
             ActualizeConfig(mainConfigProvider);
 
+            // Construct the per-device hotkey manager now that the config has been actualized:
+            // it subscribes to the hotkey config (replayed, so the current bindings arrive
+            // immediately) and builds one tracker per bound (device, slot) gesture pair
+            sw.Step("Initializing per-device hotkey manager");
+            Container.Resolve<IDeviceHotkeyManager>();
+            Log.Debug("Per-device hotkey manager initialized");
+
             sw.Step("Registering overlay");
             var overlayController = Container.Resolve<IOverlayWindowController>(WellKnownWindows.AllWindows);
             var overlayViewModelFactory = Container.Resolve<IFactory<IMicSwitchOverlayViewModel, IOverlayWindowController>>();
@@ -196,6 +202,7 @@ namespace MicSwitch
         private void ActualizeConfig(IConfigProvider<MicSwitchConfig> mainConfigProvider, IConfigProvider<MicSwitchHotkeyConfig> hotkeyConfigProvider)
         {
             ConfigMigrations.ActualizeHotkeyConfig(Log, mainConfigProvider, hotkeyConfigProvider);
+            ConfigMigrations.ActualizePerDeviceHotkeyConfig(Log, mainConfigProvider, hotkeyConfigProvider);
         }
 
         private void ActualizeConfig(IConfigProvider<MicSwitchConfig> mainConfigProvider, IConfigProvider<MicSwitchOverlayConfig> overlayConfigProvider)

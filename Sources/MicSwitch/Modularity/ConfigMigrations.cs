@@ -1,4 +1,5 @@
 using MicSwitch.MainWindow.Models;
+using PoeShared.Audio.Models;
 using PoeShared.Logging;
 using PoeShared.Modularity;
 using PoeShared.Scaffolding;
@@ -78,6 +79,77 @@ namespace MicSwitch.Modularity
             mainConfig.MuteMode = null;
             mainConfigProvider.Save(mainConfig);
             log.Debug("Config format updated successfully");
+        }
+
+        /// <summary>
+        ///     Migrates hotkey config v1 (single global hotkey slots) into v2 per-device bindings
+        ///     (<see cref="MicSwitchHotkeyConfig.DeviceHotkeys"/>). The legacy top-level slots move into
+        ///     the entry of the currently selected microphone - or the "All devices" entry when the
+        ///     selection is empty or already "All devices" - so existing setups keep behaving exactly
+        ///     as before the upgrade.
+        /// </summary>
+        internal static void ActualizePerDeviceHotkeyConfig(IFluentLog log, IConfigProvider<MicSwitchConfig> mainConfigProvider, IConfigProvider<MicSwitchHotkeyConfig> hotkeyConfigProvider)
+        {
+            log.Debug($"Actualizing per-device hotkey bindings of {hotkeyConfigProvider}");
+
+            var config = hotkeyConfigProvider.ActualConfig.CloneJson();
+            if (config.Version >= 2)
+            {
+                // Do not rewrite the config file on every startup when there is nothing to migrate
+                log.Debug("Hotkey configuration is up-to-date");
+                return;
+            }
+
+            var mainConfig = mainConfigProvider.ActualConfig.CloneJson();
+            var selected = mainConfig.MicrophoneLineId;
+            var targetKey = selected.IsEmpty || selected.LineId == MMDeviceId.All.LineId
+                ? MMDeviceId.All.LineId
+                : selected.LineId;
+
+            log.Warn($"Hotkey configuration is obsolete (v{config.Version}), moving its top-level hotkeys into the per-device bindings of '{targetKey}'");
+
+            var entry = config.DeviceHotkeys.TryGetValue(targetKey, out var existing) ? existing : new DeviceHotkeyBindings();
+            if (config.Hotkey != null)
+            {
+                entry.Hotkey = config.Hotkey;
+            }
+
+            if (config.HotkeyForToggle != null)
+            {
+                entry.HotkeyForToggle = config.HotkeyForToggle;
+            }
+
+            if (config.HotkeyForMute != null)
+            {
+                entry.HotkeyForMute = config.HotkeyForMute;
+            }
+
+            if (config.HotkeyForUnmute != null)
+            {
+                entry.HotkeyForUnmute = config.HotkeyForUnmute;
+            }
+
+            if (config.HotkeyForPushToTalk != null)
+            {
+                entry.HotkeyForPushToTalk = config.HotkeyForPushToTalk;
+            }
+
+            if (config.HotkeyForPushToMute != null)
+            {
+                entry.HotkeyForPushToMute = config.HotkeyForPushToMute;
+            }
+
+            config.DeviceHotkeys[targetKey] = entry;
+            config.Hotkey = null;
+            config.HotkeyForToggle = null;
+            config.HotkeyForMute = null;
+            config.HotkeyForUnmute = null;
+            config.HotkeyForPushToTalk = null;
+            config.HotkeyForPushToMute = null;
+            config.Version = 2;
+
+            hotkeyConfigProvider.Save(config);
+            log.Debug("Hotkey configuration updated successfully");
         }
 
         /// <summary>
