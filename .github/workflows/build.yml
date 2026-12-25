@@ -2,9 +2,11 @@ name: Build
 
 on:
   push:
-    branches: [master]
+    # master was renamed to main and the feature stack lives on dev/profiles;
+    # without both, the workflow never runs and the README build badge stays stale
+    branches: [main, dev/profiles]
   pull_request:
-    branches: [master]
+    branches: [main]
   workflow_dispatch:
 
 concurrency:
@@ -47,7 +49,8 @@ jobs:
       - name: Build (MicSwitch)
         run: dotnet build Sources/MicSwitch/MicSwitch.csproj -c Debug --nologo
 
-      # 33 tests (config migrations, mute-mode policy, device-collection sync, hotkey-tracker disposal).
+      # 72 tests (config migrations, mute-mode policy, per-device notifications and output
+      # devices, device-collection sync, hotkey-tracker disposal).
       # DOTNET_ROLL_FORWARD + the csproj's RollForward are insurance in case a
       # transitive dependency still pulls an older framework requirement.
       # PoeShared.Tests and PropertyBinder.Tests are deliberately excluded - see
