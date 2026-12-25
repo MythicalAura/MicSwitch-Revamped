@@ -68,7 +68,7 @@ That's it. The build output is a framework-dependent .NET application in the **S
 
 Step 4 fixes a build bug in the PropertyBinder submodule (the upstream fix can't be pushed there); the script is idempotent and explains itself. The same script runs automatically in CI (`.github/workflows/build.yml`).
 
-**Requirements:** Windows 10 x64 or newer (the app is built against Windows 10 SDK build 20348) and the [.NET 6 Desktop Runtime](https://dotnet.microsoft.com/download/dotnet/6.0). Debug builds run unelevated (`asInvoker`) so development and isolated testing never trigger a UAC prompt; Release builds keep the elevated manifest so "Run at login" works.
+**Requirements:** Windows 10 x64 or newer (the app is built against Windows 10 SDK build 20348) and the [.NET 10 Desktop Runtime](https://dotnet.microsoft.com/download/dotnet/10.0). Debug builds run unelevated (`asInvoker`) so development and isolated testing never trigger a UAC prompt; Release builds keep the elevated manifest so "Run at login" works.
 
 ## Linux/MacOS Support ?
 Probably not going to happen in the nearest future because in it's core MicSwitch is a WPF application, technology that Microsoft does not want to port at all.

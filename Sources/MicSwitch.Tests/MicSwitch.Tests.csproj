@@ -1,6 +1,7 @@
 ﻿<Project Sdk="Microsoft.NET.Sdk">
   <PropertyGroup>
-    <TargetFramework>net6-windows10.0.20348.0</TargetFramework>
+    <!-- Must be able to reference the net10.0 app project (a lower TFM cannot) -->
+    <TargetFramework>net10.0-windows10.0.20348.0</TargetFramework>
     <LangVersion>latest</LangVersion>
     <AssemblyTitle>MicSwitch.Tests</AssemblyTitle>
     <Product>MicSwitch.Tests</Product>
@@ -9,8 +10,9 @@
     <IsPackable>false</IsPackable>
     <!-- The app config models use System.Windows types (Point/Size), same as PoeShared.Tests -->
     <UseWPF>true</UseWPF>
-    <!-- The testhost inherits a transitive Microsoft.AspNetCore.App 6.0 requirement;
-         roll it forward to whatever modern runtime the machine/runner has (net6 is EOL). -->
+    <!-- Insurance: some transitive dependency may still pull an older framework
+         requirement (e.g. Microsoft.AspNetCore.App 6.0); roll forward to whatever
+         modern runtime the machine/runner has. -->
     <RollForward>LatestMajor</RollForward>
   </PropertyGroup>
   <PropertyGroup Condition=" '$(Configuration)|$(Platform)' == 'Debug|AnyCPU' ">
@@ -21,8 +23,10 @@
   </PropertyGroup>
   <ItemGroup>
     <!-- Test.Sdk + adapter were missing before - without them `dotnet test` cannot
-         discover or run any test (the CI test step was a silent no-op). -->
-    <PackageReference Include="Microsoft.NET.Test.Sdk" Version="17.9.0" />
+         discover or run any test (the CI test step was a silent no-op).
+         Test.Sdk 18.x provides net10-era testhost resolution. NUnit 3.14 +
+         adapter 4.5 + Moq + Shouldly are the proven combo from the tests PR. -->
+    <PackageReference Include="Microsoft.NET.Test.Sdk" Version="18.13.0" />
     <PackageReference Include="Moq" Version="4.20.70" />
     <PackageReference Include="NUnit" Version="3.14.0" />
     <PackageReference Include="NUnit3TestAdapter" Version="4.5.0" />

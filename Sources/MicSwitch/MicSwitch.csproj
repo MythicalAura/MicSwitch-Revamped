@@ -1,8 +1,8 @@
 ﻿<Project Sdk="Microsoft.NET.Sdk">
   <PropertyGroup>
     <OutputType>WinExe</OutputType>
-    <TargetFramework>net6-windows10.0.20348.0</TargetFramework>
-    <LangVersion>10</LangVersion>
+    <TargetFramework>net10.0-windows10.0.20348.0</TargetFramework>
+    <LangVersion>latest</LangVersion>
     <GenerateAssemblyInfo>false</GenerateAssemblyInfo>
     <AssemblyName>MicSwitch</AssemblyName>
     <OutputPath>..\bin</OutputPath>
@@ -30,15 +30,28 @@
     <ApplicationManifest>MicSwitch.debug.manifest</ApplicationManifest>
   </PropertyGroup>
   <ItemGroup>
-    <PackageReference Include="CsQuery" Version="1.3.4" />
+    <!-- NAudio is pinned to 2.x: NAudio 3 splits the single NAudio assembly into focused
+         packages and makes IMMNotificationClient / RegisterEndpointNotificationCallback
+         internal. The PoeEye submodules (PoeShared.Native references NAudio 2.0.1 directly;
+         PoeShared.Wpf's MultimediaNotificationClient + device providers compile against it)
+         would fail to bind/call at runtime. Revisit 3.x once the submodules are forked. -->
+    <PackageReference Include="NAudio" Version="2.4.0" />
+    <!-- FontAwesome.WPF 4.7.0.9 is the latest version the package ever had -->
     <PackageReference Include="FontAwesome.WPF" Version="4.7.0.9" />
-    <PackageReference Include="H.NotifyIcon.Wpf" Version="2.0.48" />
-    <PackageReference Include="NAudio" Version="2.0.1" />
-    <PackageReference Include="PropertyChanged.Fody" Version="3.4.0" />
+    <!-- H.NotifyIcon.Wpf stays on the 2.0.x line. 2.4.x was tried and rejected: MainWindow.xaml
+         then fails to load at startup (NotImplementedException in Baml2006SchemaContext
+         .ResolveBamlType) on BOTH net6 and net10 runtimes, while a minimal TaskbarIcon +
+         ContextMenu probe loads fine - the failure involves the window's fuller tb: usage
+         (LeftClick/DoubleClickCommand attributes plus the Interactivity behavior from
+         PoeShared.Wpf, a submodule compiled against 2.0.48 that we cannot rebuild until the
+         submodule is forked). 2.0.131 is the latest 2.0.x and is verified working on net10. -->
+    <PackageReference Include="H.NotifyIcon.Wpf" Version="2.0.131" />
+    <PackageReference Include="PropertyChanged.Fody" Version="4.1.0" PrivateAssets="All" />
+    <!-- Used transitively by PoeEye code (PoeShared.Native ships 7za.exe); kept as-is -->
     <PackageReference Include="SevenZipSharp.Interop" Version="19.0.1" />
-    <PackageReference Include="System.Drawing.Primitives" Version="4.3.0" />
-    <PackageReference Include="System.Reflection.Emit" Version="4.7.0" />
-    <PackageReference Include="WpfAnimatedGif" Version="2.0.0" />
+    <PackageReference Include="WpfAnimatedGif" Version="2.0.2" />
+    <!-- Removed (plan item 12): CsQuery (zero usages in code/XAML),
+         System.Drawing.Primitives + System.Reflection.Emit (in-box in the shared framework) -->
   </ItemGroup>
   <ItemGroup>
     <ProjectReference Include="..\PoeShared.Native\PoeShared.Native.csproj" />
@@ -48,14 +61,11 @@
   </ItemGroup>
   
   <PropertyGroup>
-    <!-- trimming disabled due to following bug https://github.com/dotnet/sdk/issues/10517 -->
-    <!-- tested on .NET 5.0.103 -->
-    <!-- Windows OS Version:  10.0.19041 -->
-    <TrimMode>link</TrimMode>  
+    <!-- The app is x64-only (see README), so the RID stays: it fixes the apphost/native
+         layout. The old trimming block (TrimMode/PublishTrimmed/SuppressTrimAnalysisWarnings/
+         PublishReadyToRun) was dead - trimming was disabled since .NET 5 (dotnet/sdk#10517)
+         and never re-enabled; removed per plan item 12. -->
     <RuntimeIdentifier>win-x64</RuntimeIdentifier>
-    <PublishTrimmed>false</PublishTrimmed>
-    <SuppressTrimAnalysisWarnings>false</SuppressTrimAnalysisWarnings>
-    <PublishReadyToRun>false</PublishReadyToRun>
   </PropertyGroup>
   
   <ItemGroup>

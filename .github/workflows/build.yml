@@ -21,9 +21,11 @@ jobs:
         with:
           submodules: true
 
-      # The app targets net6-windows10.0.20348.0. The .NET 10 SDK builds that TFM
-      # fine (the NETSDK1138 "EOL framework" warning is expected until the
-      # target-framework migration, plan item 12).
+      # The app targets net10.0-windows10.0.20348.0. The PoeEye/gong/PropertyBinder
+      # submodule projects still target net6/netstandard (upstream repos we don't push
+      # to) - a net10 app references them fine (framework unification), but they keep
+      # emitting the expected NETSDK1138 "EOL framework" warning until the submodules
+      # are forked/repointed (plan item 12 notes this).
       - name: Setup .NET SDK
         uses: actions/setup-dotnet@v4
         with:
@@ -45,11 +47,11 @@ jobs:
       - name: Build (MicSwitch)
         run: dotnet build Sources/MicSwitch/MicSwitch.csproj -c Debug --nologo
 
-      # MicSwitch.Tests currently has zero tests (real tests arrive with plan
-      # item 14). DOTNET_ROLL_FORWARD lets the net6 testhost run on the .NET 10
-      # runtime, which is all the runner has. PoeShared.Tests and
-      # PropertyBinder.Tests are deliberately excluded - see issue #11 for the
-      # reasons and the plan to repair them.
+      # 31 tests (config migrations, mute-mode policy, device-collection sync).
+      # DOTNET_ROLL_FORWARD + the csproj's RollForward are insurance in case a
+      # transitive dependency still pulls an older framework requirement.
+      # PoeShared.Tests and PropertyBinder.Tests are deliberately excluded - see
+      # issue #11 for the reasons and the plan to repair them.
       - name: Test (MicSwitch.Tests)
         env:
           DOTNET_ROLL_FORWARD: LatestMajor
