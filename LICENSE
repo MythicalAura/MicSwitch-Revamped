@@ -1,0 +1,23 @@
+MicSwitch
+Copyright (c) Dmitry Farafonov (Xab3r). All rights reserved.
+
+This repository (MythicalAura/MicSwitch-Revamped) is an UNOFFICIAL fork of
+iXab3r/MicSwitch (https://github.com/iXab3r/MicSwitch), which is now archived.
+
+The upstream project does not include a license file. No license is granted
+to the original code beyond what copyright law allows, and all rights to the
+original code remain with its author. This fork contains improvements and
+modifications made by the fork maintainer for personal use, evaluation and
+educational purposes.
+
+THE SOFTWARE IS PROVIDED "AS IS", WITHOUT WARRANTY OF ANY KIND, EXPRESS OR
+IMPLIED, INCLUDING BUT NOT LIMITED TO THE WARRANTIES OF MERCHANTABILITY,
+FITNESS FOR A PARTICULAR PURPOSE AND NONINFRINGEMENT. IN NO EVENT SHALL THE
+AUTHORS OR COPYRIGHT HOLDERS BE LIABLE FOR ANY CLAIM, DAMAGES OR OTHER
+LIABILITY, WHETHER IN AN ACTION OF CONTRACT, TORT OR OTHERWISE, ARISING FROM,
+OUT OF OR IN CONNECTION WITH THE SOFTWARE OR THE USE OR OTHER DEALINGS IN
+THE SOFTWARE.
+
+Note: redistribution, reuse or relicensing of this code under an open-source
+license requires permission from the original author. Bundled third-party
+submodules (e.g. gong-wpf-dragdrop, MIT) retain their own licenses.
