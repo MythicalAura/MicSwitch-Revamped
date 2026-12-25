@@ -56,7 +56,7 @@ internal abstract class MediaControllerBase<TConfig> : DisposableReactiveObjectW
             .ToObservableChangeSet()
             .ObserveOn(uiScheduler)
             .BindToCollection(out var knownDevices)
-            .Subscribe()
+            .SubscribeToErrors(Log.HandleUiException)
             .AddTo(Anchors);
         KnownDevices = new AutoCompleteSuggestionProvider<MMDeviceId>(knownDevices);
 
@@ -64,12 +64,12 @@ internal abstract class MediaControllerBase<TConfig> : DisposableReactiveObjectW
                 this.WhenAnyValue(x => x.DeviceId),
                 this.Devices.ToObservableChangeSet().CountIf(), (deviceId, devicesCount) => new {deviceId, devicesCount})
             .Where(x => x.deviceId.IsEmpty && x.devicesCount > 0)
-            .Subscribe(() =>
+            .SubscribeSafe(() =>
             {
                 var firstDevice = Devices.FirstOrDefault();
                 Log.Debug(() => $"Resetting device id to first device: {firstDevice}, known devices: {Devices.DumpToString()}");
                 DeviceId = firstDevice;
-            })
+            }, Log.HandleUiException)
             .AddTo(Anchors);
         
         Binder.Attach(this).AddTo(Anchors);

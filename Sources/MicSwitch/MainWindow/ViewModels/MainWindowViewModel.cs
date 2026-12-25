@@ -7,6 +7,7 @@ using MaterialDesignThemes.Wpf;
 using Microsoft.Win32;
 using MicSwitch.MainWindow.Models;
 using MicSwitch.Modularity;
+using MicSwitch.Services;
 using PoeShared.Audio.Services;
 using PoeShared.Squirrel.Updater;
 using Application = System.Windows.Application;
@@ -68,7 +69,7 @@ namespace MicSwitch.MainWindow.ViewModels
             IRandomNumberGenerator rng,
             [Dependency(WellKnownSchedulers.UI)] IScheduler uiScheduler)
         {
-            Title = $"{(appArguments.IsDebugMode ? "[D]" : "")} {appArguments.AppName} v{appArguments.Version}";
+            Title = $"{(appArguments.IsDebugMode ? "[D]" : string.Empty)}{(appArguments.IsIsolated() ? $"[ISOLATED:{appArguments.Profile}]" : string.Empty)} {appArguments.AppName} v{appArguments.Version}";
 
             this.appArguments = appArguments;
             this.applicationAccessor = applicationAccessor;
@@ -100,7 +101,6 @@ namespace MicSwitch.MainWindow.ViewModels
                     AutostartFlag = appArguments.AutostartFlag
                 };
                 this.startupManager = startupManagerFactory.Create(startupManagerArgs);
-                RunAtLoginToggleCommand = CommandWrapper.Create<bool>(RunAtLoginCommandExecuted,  Observable.Return(startupManager?.IsReady ?? false));
             }
             catch (Exception e)
             {
@@ -108,7 +108,10 @@ namespace MicSwitch.MainWindow.ViewModels
             }
 
             this.RaiseWhenSourceValue(x => x.IsActive, mainWindowTracker, x => x.IsActive, uiScheduler).AddTo(Anchors);
-            this.RaiseWhenSourceValue(x => x.RunAtLogin, startupManager, x => x.IsRegistered, uiScheduler).AddTo(Anchors);
+            if (startupManager != null)
+            {
+                this.RaiseWhenSourceValue(x => x.RunAtLogin, startupManager, x => x.IsRegistered, uiScheduler).AddTo(Anchors);
+            }
             this.RaiseWhenSourceValue(x => x.ShowOverlaySettings, Overlay, x => x.OverlayVisibilityMode).AddTo(Anchors);
 
             audioNotificationSource = Observable.Merge(
@@ -170,7 +173,9 @@ namespace MicSwitch.MainWindow.ViewModels
             ShowAppCommand = CommandWrapper.Create(ShowAppCommandExecuted);
             OpenAppDataDirectoryCommand = CommandWrapper.Create(OpenAppDataDirectory);
             ResetOverlayPositionCommand = CommandWrapper.Create(ResetOverlayPositionCommandExecuted);
-            RunAtLoginToggleCommand = CommandWrapper.Create<bool>(RunAtLoginCommandExecuted, startupManager.WhenAnyValue(x => x.IsReady));
+            RunAtLoginToggleCommand = CommandWrapper.Create<bool>(
+                RunAtLoginCommandExecuted,
+                startupManager != null ? startupManager.WhenAnyValue(x => x.IsReady) : Observable.Return(false));
             SelectMicrophoneIconCommand = CommandWrapper.Create(SelectMicrophoneIconCommandExecuted);
             SelectMutedMicrophoneIconCommand = CommandWrapper.Create(SelectMutedMicrophoneIconCommandExecuted);
             ResetMicrophoneIconsCommand = CommandWrapper.Create(ResetMicrophoneIconsCommandExecuted);
@@ -300,6 +305,12 @@ namespace MicSwitch.MainWindow.ViewModels
         }
 
         public bool IsElevated => appArguments.IsElevated;
+
+        /// <summary>
+        ///     True when the application runs with a custom profile (-p &lt;name&gt;): autostart registration and
+        ///     auto-updater are disabled, so the UI elements related to them must be greyed out
+        /// </summary>
+        public bool IsIsolatedMode => appArguments.IsIsolated();
 
         public ICommand ToggleOverlayLockCommand { get; }
 
@@ -473,6 +484,18 @@ namespace MicSwitch.MainWindow.ViewModels
 
         private async Task RunAtLoginCommandExecuted(bool runAtLogin)
         {
+            if (appArguments.IsIsolated())
+            {
+                Log.Warn("Autostart registration is disabled in isolated mode");
+                return;
+            }
+
+            if (startupManager == null)
+            {
+                Log.Warn("Startup manager is not initialized, autostart toggle is unavailable");
+                return;
+            }
+
             if (runAtLogin)
             {
                 if (!startupManager.Register())

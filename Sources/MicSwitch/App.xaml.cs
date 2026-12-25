@@ -18,11 +18,65 @@ namespace MicSwitch
     [SupportedOSPlatform("Windows10.0.20348.0")]
     public partial class App : ApplicationBase
     {
-        public readonly TimeSpan StartupTimeout = TimeSpan.FromSeconds(10);
+        private static Mutex singleInstanceMutex;
+
+        /// <summary>
+        ///     Single-instance gate. A static constructor runs before the ApplicationBase constructor
+        ///     (and therefore before IApplicationAccessor eagerly opens the exclusive ".running&lt;profile&gt;"
+        ///     lock file), so a second instance of the same profile exits cleanly instead of crashing
+        ///     with an unhandled IOException.
+        /// </summary>
+        static App()
+        {
+            var appArguments = new AppArguments();
+            var mutexId = BuildMutexId();
+            var log = typeof(App).PrepareLogger();
+            log.Debug($"Acquiring single-instance mutex {mutexId} (profile: {appArguments.Profile})...");
+            singleInstanceMutex = new Mutex(false, mutexId);
+            try
+            {
+                if (!singleInstanceMutex.WaitOne(TimeSpan.Zero))
+                {
+                    log.Error($"Application is already running (profile: {appArguments.Profile}), mutex: {mutexId}");
+                    ShowAlreadyRunningWarning();
+                    Environment.Exit(0);
+                }
+
+                log.Debug($"Single-instance mutex {mutexId} was acquired");
+            }
+            catch (AbandonedMutexException ex)
+            {
+                // The previous owner terminated without releasing the mutex - ownership is granted to us,
+                // which is exactly what a single-instance check wants
+                log.Debug($"Mutex {mutexId} was abandoned, ownership was acquired", ex);
+            }
+        }
+
+        private static string BuildMutexId()
+        {
+            // A single fixed name: only one MicSwitch may run at a time, regardless of the profile or
+            // the -d debug flag. Two concurrent instances would otherwise fight over the same global
+            // hotkey, and Windows only lets one process own a hotkey.
+            return "MicSwitch{567EBFFF-E391-4B38-AC85-469978EB37C4}";
+        }
+
+        private static void ShowAlreadyRunningWarning()
+        {
+            var assemblyName = Assembly.GetExecutingAssembly().GetName();
+            var title = $"{assemblyName.Name} v{assemblyName.Version}";
+            MessageBox.Show("Application is already running !", title, MessageBoxButton.OK, MessageBoxImage.Warning);
+        }
 
         private void InitializeContainer()
         {
             Container.AddNewExtensionIfNotExists<UpdaterRegistrations>();
+
+            var appArguments = Container.Resolve<IAppArguments>();
+            if (appArguments.IsIsolated())
+            {
+                Log.Debug($"Isolated mode is active (profile: {appArguments.Profile}) - replacing auto-updater with a disabled stub");
+                Container.RegisterSingleton<IApplicationUpdaterViewModel, DisabledApplicationUpdaterViewModel>();
+            }
 
             Container
                 .RegisterSingleton<IOutputControllerViewModel, OutputControllerViewModel>()
@@ -46,58 +100,19 @@ namespace MicSwitch
             Log.Debug(() => $"Update source provider {updateSourceProvider}, active: {updateSourceProvider.UpdateSource}, known sources: {updateSourceProvider.KnownSources.DumpToString()}");
         }
 
-        private void SingleInstanceValidationRoutine(bool retryIfAbandoned)
+        protected override void OnExit(ExitEventArgs e)
         {
-            var appArguments = Container.Resolve<IAppArguments>();
-            var mutexId = $"MicSwitch{(appArguments.IsDebugMode ? "DEBUG" : "RELEASE")}{{567EBFFF-E391-4B38-AC85-469978EB37C4}}";
-            Log.Debug($"Acquiring mutex {mutexId} (retryIfAbandoned: {retryIfAbandoned})...");
             try
             {
-                var mutex = new Mutex(true, mutexId);
-                if (mutex.WaitOne(StartupTimeout))
-                {
-                    Log.Debug($"Mutex {mutexId} was successfully acquired");
-
-                    AppDomain.CurrentDomain.DomainUnload += delegate
-                    {
-                        Log.Debug($"[App.DomainUnload] Detected DomainUnload, disposing mutex {mutexId}");
-                        mutex.ReleaseMutex();
-                        Log.Debug("[App.DomainUnload] Mutex was successfully disposed");
-                    };
-                }
-                else
-                {
-                    Log.Error($"Application is already running, mutex: {mutexId}");
-                    ShowShutdownWarning();
-                }
+                singleInstanceMutex?.ReleaseMutex();
+                Log.Debug("Single instance mutex was released");
             }
-            catch (AbandonedMutexException ex)
+            catch (Exception ex)
             {
-                Log.Debug($"Mutex is abandoned {mutexId} (retryIfAbandoned: {retryIfAbandoned})", ex);
-                if (retryIfAbandoned)
-                {
-                    SingleInstanceValidationRoutine(false);
-                }
-            }
-        }
-
-        private void ShowShutdownWarning()
-        {
-            var assemblyName = Assembly.GetExecutingAssembly().GetName();
-            var window = MainWindow;
-            var title = $"{assemblyName.Name} v{assemblyName.Version}";
-            var message = "Application is already running !";
-            if (window != null)
-            {
-                MessageBox.Show(window, message, title, MessageBoxButton.OK, MessageBoxImage.Warning);
-            }
-            else
-            {
-                MessageBox.Show(message, title, MessageBoxButton.OK, MessageBoxImage.Warning);
+                Log.Debug("Failed to release single instance mutex", ex);
             }
 
-            Log.Warn("Shutting down...");
-            Environment.Exit(0);
+            base.OnExit(e);
         }
 
         protected override void OnStartup(StartupEventArgs e)
@@ -109,11 +124,15 @@ namespace MicSwitch
             using var sw = new BenchmarkTimer("MainWindow initialization routine", Log);
             Log.Info($"Application startup detected, PID: {Process.GetCurrentProcess().Id}");
 
+            var appArguments = Container.Resolve<IAppArguments>();
+            if (appArguments.IsIsolated())
+            {
+                Log.Warn($"Running in ISOLATED mode (profile: {appArguments.Profile}) - configuration, logs and system side effects are separated from the default installation");
+            }
+
             Log.Debug("Resolving squirrel events handler");
             var squirrelEventsHandler = Container.Resolve<ISquirrelEventsHandler>();
             Log.Debug(() => $"Resolved squirrel events handler: {squirrelEventsHandler}");
-
-            SingleInstanceValidationRoutine(true);
 
             var configProvider = Container.Resolve<IConfigProvider>();
             if (configProvider is ConfigProviderFromFile fromFile)
