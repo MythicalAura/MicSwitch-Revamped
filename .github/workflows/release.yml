@@ -1,0 +1,171 @@
+name: Release
+
+# Publishes a Squirrel release (Setup.exe + full nupkg + RELEASES - the layout the
+# in-app updater consumes) whenever main receives a push whose assembly version has
+# not been released yet. Versioning is manual: bump AssemblyVersion in
+# Sources/MicSwitch/Properties/AssemblyInfo.cs, get it onto main, and this workflow
+# tags v<version> and publishes. A push without a version bump fails fast with a
+# clear message instead of double-publishing the same version.
+#
+# The packaging recipe was validated locally against the upstream iXab3r/MicSwitch
+# release layout (app files under lib\.net45\ in the package, RELEASES as a
+# "sha1 filename size" manifest):
+#   nuget pack (nuspec -> app nupkg) + Squirrel.exe --releasify --no-delta --no-msi
+# --no-msi: the WiX MSI build is irrelevant for a .NET 10 app (its framework
+# prerequisite logic targets .NET Framework) and upstream never published an MSI.
+# Setup.exe embeds the full nupkg, so the installer is self-contained regardless.
+
+on:
+  push:
+    branches: [main]
+  workflow_dispatch:
+
+permissions:
+  contents: write
+
+concurrency:
+  group: release-${{ github.ref }}
+  cancel-in-progress: false
+
+jobs:
+  release:
+    name: Package and publish release (windows)
+    runs-on: windows-latest
+    steps:
+      - name: Checkout (with submodules)
+        uses: actions/checkout@v4
+        with:
+          submodules: true
+
+      - name: Setup .NET SDK
+        uses: actions/setup-dotnet@v4
+        with:
+          dotnet-version: '10.0.x'
+
+      - name: Create submodule junctions
+        shell: cmd
+        run: InitSymlinks.cmd
+
+      - name: Patch PropertyBinder submodule build bug
+        shell: pwsh
+        run: ./PatchPropertyBinder.ps1
+
+      - name: Read version from AssemblyInfo.cs
+        id: version
+        shell: pwsh
+        run: |
+          $assemblyInfo = Get-Content 'Sources/MicSwitch/Properties/AssemblyInfo.cs' -Raw
+          if ($assemblyInfo -notmatch 'AssemblyVersion\("(\d+)\.(\d+)\.(\d+)\.(\d+)"\)') {
+            throw "Could not parse AssemblyVersion from Sources/MicSwitch/Properties/AssemblyInfo.cs"
+          }
+          $version = "{0}.{1}.{2}" -f $Matches[1], $Matches[2], $Matches[3]
+          if ([int]$Matches[4] -ne 0) {
+            $version += ".{0}" -f $Matches[4]
+          }
+          "version=$version" >> $env:GITHUB_OUTPUT
+          "tag=v$version" >> $env:GITHUB_OUTPUT
+          Write-Host "Assembly version resolves to release '$version' (tag v$version)"
+
+      - name: Fail fast if this version is already released
+        shell: pwsh
+        env:
+          GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+          TAG: ${{ steps.version.outputs.tag }}
+        run: |
+          gh release view $env:TAG *> $null
+          if ($LASTEXITCODE -eq 0) {
+            Write-Host "::error title=Version already released::Release $env:TAG already exists. Bump AssemblyVersion in Sources/MicSwitch/Properties/AssemblyInfo.cs before pushing to main."
+            exit 1
+          }
+          Write-Host "No release for $env:TAG yet - proceeding"
+
+      - name: Download packaging tools (nuget.exe, Squirrel.Windows)
+        shell: pwsh
+        run: |
+          Invoke-WebRequest 'https://nuget.org/nuget.exe' -OutFile nuget.exe
+          Invoke-WebRequest 'https://api.nuget.org/v3-flatcontainer/squirrel.windows/2.0.1/squirrel.windows.2.0.1.nupkg' -OutFile squirrel.zip
+          Expand-Archive squirrel.zip -DestinationPath squirrel-tools -Force
+
+      - name: Publish (Release)
+        run: dotnet publish Sources/MicSwitch/MicSwitch.csproj -c Release -o packaging/app --nologo
+
+      - name: Write application nuspec
+        shell: pwsh
+        env:
+          VERSION: ${{ steps.version.outputs.version }}
+        run: |
+          New-Item -ItemType Directory -Force -Path packaging | Out-Null
+          # Mirrors the upstream Squirrel package layout: app files under lib\.net45\
+          $lines = @(
+            '<?xml version="1.0" encoding="utf-8"?>',
+            '<package xmlns="http://schemas.microsoft.com/packaging/2010/07/nuspec.xsd">',
+            '  <metadata>',
+            '    <id>MicSwitch-Revamped</id>',
+            "    <version>$env:VERSION</version>",
+            '    <title>MicSwitch-Revamped</title>',
+            '    <authors>MythicalAura</authors>',
+            '    <owners>MythicalAura</owners>',
+            '    <requireLicenseAcceptance>false</requireLicenseAcceptance>',
+            '    <projectUrl>https://github.com/MythicalAura/MicSwitch-Revamped</projectUrl>',
+            '    <iconUrl>https://raw.githubusercontent.com/MythicalAura/MicSwitch-Revamped/main/Sources/MicSwitch/Resources/microphoneEnabled.ico</iconUrl>',
+            '    <description>Audio tool designed for muting/unmuting your microphone via predefined systemwide hotkeys</description>',
+            '    <tags>microphone control mute unmute switch toggle overlay</tags>',
+            '  </metadata>',
+            '  <files>',
+            '    <file src="app\**\*.*" target="lib\.net45\" />',
+            '  </files>',
+            '</package>'
+          )
+          Set-Content -Path packaging/MicSwitch-Revamped.nuspec -Value $lines -Encoding UTF8
+
+      - name: Pack application nupkg
+        shell: pwsh
+        run: |
+          New-Item -ItemType Directory -Force -Path packaging/packed | Out-Null
+          ./nuget.exe pack packaging/MicSwitch-Revamped.nuspec -OutputDirectory packaging/packed -NonInteractive
+          if ($LASTEXITCODE -ne 0) { throw "nuget pack failed with exit code $LASTEXITCODE" }
+
+      - name: Releasify (Setup.exe + RELEASES + full nupkg)
+        shell: pwsh
+        env:
+          VERSION: ${{ steps.version.outputs.version }}
+        run: |
+          New-Item -ItemType Directory -Force -Path packaging/release | Out-Null
+          $workspace = $env:GITHUB_WORKSPACE
+          .\squirrel-tools\tools\Squirrel.exe "--releasify=$workspace\packaging\packed\MicSwitch-Revamped.$env:VERSION.nupkg" -r "$workspace\packaging\release" -i "$workspace\Sources\MicSwitch\Resources\microphoneEnabled.ico" --setupIcon "$workspace\Sources\MicSwitch\Resources\microphoneEnabled.ico" -g "$workspace\Sources\MicSwitch\Resources\Splash.gif" --no-delta --no-msi
+          if ($LASTEXITCODE -ne 0) { throw "Squirrel releasify failed with exit code $LASTEXITCODE" }
+
+      - name: Verify release artifacts
+        shell: pwsh
+        env:
+          VERSION: ${{ steps.version.outputs.version }}
+        run: |
+          $setupExe = "packaging/release/MicSwitch-RevampedSetup.$env:VERSION.exe"
+          Move-Item packaging/release/Setup.exe $setupExe
+          $nupkg = "packaging/release/MicSwitch-Revamped-$env:VERSION-full.nupkg"
+          $releases = Get-Content packaging/release/RELEASES -Raw
+          if ($releases -notmatch '^([A-F0-9]{40})\s+(\S+)\s+(\d+)') { throw "Unexpected RELEASES content: $releases" }
+          if ($Matches[2] -ne (Split-Path $nupkg -Leaf)) { throw "RELEASES references '$($Matches[2])', expected '$(Split-Path $nupkg -Leaf)'" }
+          $actualHash = (Get-FileHash $nupkg -Algorithm SHA1).Hash
+          if ($actualHash -ne $Matches[1]) { throw "RELEASES sha1 '$($Matches[1])' does not match the package hash '$actualHash'" }
+          $actualSize = (Get-Item $nupkg).Length
+          if ($actualSize -ne [long]$Matches[3]) { throw "RELEASES size $($Matches[3]) does not match the package size $actualSize" }
+          foreach ($artifact in @($setupExe, $nupkg, 'packaging/release/RELEASES')) {
+            if (-not (Test-Path $artifact)) { throw "Missing artifact: $artifact" }
+          }
+          Write-Host "Artifacts verified: $setupExe, $nupkg, RELEASES"
+
+      - name: Tag and publish the GitHub release
+        shell: pwsh
+        env:
+          GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+          TAG: ${{ steps.version.outputs.tag }}
+          VERSION: ${{ steps.version.outputs.version }}
+        run: |
+          git config user.name "github-actions[bot]"
+          git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
+          git tag -a $env:TAG ${{ github.sha }} -m "MicSwitch-Revamped v$env:VERSION"
+          git push origin "refs/tags/$env:TAG"
+          $subject = git log -1 --pretty=%s ${{ github.sha }}
+          $notes = "Automated release from main: $subject (${{ github.sha }}).`n`nInstall: MicSwitch-RevampedSetup.$env:VERSION.exe (per-user install, no admin rights required). The in-app updater picks up this release once the repository is public."
+          gh release create $env:TAG packaging/release/MicSwitch-RevampedSetup.$env:VERSION.exe packaging/release/MicSwitch-Revamped-$env:VERSION-full.nupkg packaging/release/RELEASES --title "MicSwitch-Revamped v$env:VERSION" --notes $notes
