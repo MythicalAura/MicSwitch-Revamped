@@ -197,6 +197,7 @@ namespace MicSwitch
         private void ActualizeConfig(IConfigProvider<MicSwitchConfig> mainConfigProvider)
         {
             ConfigMigrations.ActualizeMainConfig(Log, mainConfigProvider);
+            ConfigMigrations.ActualizeDeviceNotificationsConfig(Log, mainConfigProvider);
         }
 
         private void ActualizeConfig(IConfigProvider<MicSwitchConfig> mainConfigProvider, IConfigProvider<MicSwitchHotkeyConfig> hotkeyConfigProvider)

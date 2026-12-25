@@ -2,9 +2,11 @@ using System.Collections.Generic;
 using System.Linq;
 using System.Reactive.Linq;
 using System.Reactive.Disposables;
+using System.Threading.Tasks;
 using MicSwitch.MainWindow.Models;
 using MicSwitch.Modularity;
 using PoeShared.Audio.Models;
+using PoeShared.Audio.Services;
 using PoeShared.Modularity;
 using PoeShared.Prism;
 using PoeShared.Scaffolding;
@@ -22,10 +24,17 @@ namespace MicSwitch.Services
     ///     <see cref="MicSwitch.MainWindow.ViewModels.MicrophoneControllerViewModel"/>:
     ///     the primary slot follows the global mute mode (toggle / push-to-talk / push-to-mute),
     ///     while the additional slots are explicit actions (toggle / mute / unmute / PTT / PTM).
+    ///
+    ///     The manager also owns notification playback for every registered device: a mute change on
+    ///     any connected device plays that device's own notification sound and volume (resolved via
+    ///     <see cref="DeviceNotificationPolicy"/>), regardless of which device is selected in the
+    ///     settings UI.
     /// </summary>
     internal sealed class DeviceHotkeyManager : DisposableReactiveObjectWithLogger, IDeviceHotkeyManager
     {
         private readonly IConfigProvider<MicSwitchHotkeyConfig> configProvider;
+        private readonly IConfigProvider<MicSwitchConfig> mainConfigProvider;
+        private readonly IAudioNotificationsManager notificationsManager;
         private readonly IMMDeviceProvider deviceProvider;
         private readonly IFactory<MultimediaDeviceController, IMMDeviceProvider> controllerFactory;
         private readonly IFactory<IHotkeyTracker> trackerFactory;
@@ -34,12 +43,14 @@ namespace MicSwitch.Services
 
         // UI-thread only: mirrors the connected capture devices so a binding can target a device
         // that is not the one currently selected in the settings UI
-        private readonly Dictionary<string, MultimediaDeviceController> liveControllers = new();
+        private readonly Dictionary<string, DeviceRegistration> registrations = new();
 
         private CompositeDisposable trackers = new();
 
         public DeviceHotkeyManager(
             IConfigProvider<MicSwitchHotkeyConfig> configProvider,
+            IConfigProvider<MicSwitchConfig> mainConfigProvider,
+            IAudioNotificationsManager notificationsManager,
             IMMCaptureDeviceProvider deviceProvider,
             IFactory<MultimediaDeviceController, IMMDeviceProvider> controllerFactory,
             IFactory<IHotkeyTracker> trackerFactory,
@@ -47,6 +58,8 @@ namespace MicSwitch.Services
             [Dependency(WellKnownSchedulers.UI)] IScheduler uiScheduler)
         {
             this.configProvider = configProvider;
+            this.mainConfigProvider = mainConfigProvider;
+            this.notificationsManager = notificationsManager;
             this.deviceProvider = deviceProvider;
             this.controllerFactory = controllerFactory;
             this.trackerFactory = trackerFactory;
@@ -71,14 +84,15 @@ namespace MicSwitch.Services
         {
             Log.Debug("Disposing DeviceHotkeyManager");
 
-            // Stop reacting to hotkeys first, then release the device controllers we own
+            // Stop reacting to hotkeys and mute changes first, then release the device controllers we own
             trackers.Dispose();
-            foreach (var controller in liveControllers.Values)
+            foreach (var registration in registrations.Values)
             {
-                controller.Dispose();
+                registration.Subscriptions.Dispose();
+                registration.Controller.Dispose();
             }
 
-            liveControllers.Clear();
+            registrations.Clear();
             base.Dispose();
             Log.Debug("DeviceHotkeyManager disposed");
         }
@@ -87,22 +101,40 @@ namespace MicSwitch.Services
         {
             // The "All devices" pseudo-device is not a real line: its bindings are resolved by fan-out
             // (see ResolveTargets), so no controller is created for it
-            if (deviceId.IsEmpty || deviceId.LineId == MMDeviceId.All.LineId || liveControllers.ContainsKey(deviceId.LineId))
+            if (deviceId.IsEmpty || deviceId.LineId == MMDeviceId.All.LineId || registrations.ContainsKey(deviceId.LineId))
             {
                 return;
             }
 
             var controller = controllerFactory.Create(deviceProvider);
             controller.DeviceId = deviceId;
-            liveControllers[deviceId.LineId] = controller;
+            var registration = new DeviceRegistration(controller);
+            registrations[deviceId.LineId] = registration;
+
+            // Notification playback: a mute change on this device plays that device's own sound, no
+            // matter which device is selected in the settings UI. Binding the controller makes it
+            // re-raise its current mute state once (~50 ms later, the state sync), so the first
+            // emission pair is collapsed by DistinctUntilChanged and the baseline dropped by Skip(1) -
+            // only real mute changes are played, never the registration itself.
+            controller
+                .WhenAnyValue(x => x.Mute)
+                .Where(x => x.HasValue)
+                .Select(x => x.Value)
+                .DistinctUntilChanged()
+                .Skip(1)
+                .ObserveOn(uiScheduler)
+                .SubscribeSafe(isMuted => PlayDeviceNotification(deviceId.LineId, isMuted), Log.HandleUiException)
+                .AddTo(registration.Subscriptions);
+
             Log.Debug(() => $"Per-device hotkey registry: controller registered for {deviceId}");
         }
 
         private void UnregisterController(MMDeviceId deviceId)
         {
-            if (liveControllers.Remove(deviceId.LineId, out var controller))
+            if (registrations.Remove(deviceId.LineId, out var registration))
             {
-                controller.Dispose();
+                registration.Subscriptions.Dispose();
+                registration.Controller.Dispose();
                 Log.Debug(() => $"Per-device hotkey registry: controller unregistered for {deviceId}");
             }
         }
@@ -251,12 +283,61 @@ namespace MicSwitch.Services
         {
             if (string.Equals(lineId, MMDeviceId.All.LineId, StringComparison.Ordinal))
             {
-                return liveControllers.Values.Where(x => x.IsConnected).ToList();
+                return registrations.Values
+                    .Where(x => x.Controller.IsConnected)
+                    .Select(x => (IMMDeviceController) x.Controller)
+                    .ToList();
             }
 
-            return liveControllers.TryGetValue(lineId, out var controller) && controller.IsConnected
-                ? new[] { (IMMDeviceController) controller }
+            return registrations.TryGetValue(lineId, out var registration) && registration.Controller.IsConnected
+                ? new[] { (IMMDeviceController) registration.Controller }
                 : Enumerable.Empty<IMMDeviceController>();
+        }
+
+        private void PlayDeviceNotification(string lineId, bool isMuted)
+        {
+            var settings = DeviceNotificationPolicy.GetEffective(mainConfigProvider.ActualConfig, lineId);
+            var name = isMuted ? settings.Off : settings.On;
+            if (string.IsNullOrEmpty(name))
+            {
+                Log.Debug(() => $"No notification sound configured for '{lineId}' ({(isMuted ? "muted" : "un-muted")} state), skipping playback");
+                return;
+            }
+
+            var volume = settings.Volume;
+            Log.Debug(() => $"Playing notification '{name}' for '{lineId}' (muted: {isMuted}, volume: {volume})");
+            // fire-and-forget: each notification plays to completion on its own, so sounds of
+            // different devices can overlap instead of cancelling each other
+            _ = PlayNotificationAsync(name, volume, lineId, isMuted);
+        }
+
+        private async Task PlayNotificationAsync(string name, float volume, string lineId, bool isMuted)
+        {
+            try
+            {
+                await notificationsManager.PlayNotification(name, volume);
+                Log.Debug($"Played notification '{name}' for '{lineId}' (muted: {isMuted})");
+            }
+            catch (Exception ex)
+            {
+                Log.Debug($"Failed to play notification '{name}' for '{lineId}'", ex);
+            }
+        }
+
+        /// <summary>
+        ///     A registered device: its controller plus the lifetime-scoped subscriptions
+        ///     (notification playback) that must be released together with it
+        /// </summary>
+        private sealed class DeviceRegistration
+        {
+            public MultimediaDeviceController Controller { get; }
+
+            public CompositeDisposable Subscriptions { get; } = new();
+
+            public DeviceRegistration(MultimediaDeviceController controller)
+            {
+                Controller = controller;
+            }
         }
     }
 }

@@ -11,6 +11,7 @@ using MicSwitch.Services;
 using Moq;
 using NUnit.Framework;
 using PoeShared.Audio.Models;
+using PoeShared.Audio.Services;
 using PoeShared.Logging;
 using PoeShared.Modularity;
 using PoeShared.Prism;
@@ -30,6 +31,8 @@ namespace MicSwitch.Tests.Services
     {
         private IFluentLog log;
         private Mock<IConfigProvider<MicSwitchHotkeyConfig>> configProvider;
+        private Mock<IConfigProvider<MicSwitchConfig>> mainConfigProvider;
+        private Mock<IAudioNotificationsManager> notificationsManager;
         private Mock<IMMCaptureDeviceProvider> deviceProvider;
         private Mock<IFactory<MultimediaDeviceController, IMMDeviceProvider>> controllerFactory;
         private Mock<IFactory<IHotkeyTracker>> trackerFactory;
@@ -47,6 +50,12 @@ namespace MicSwitch.Tests.Services
 
             configProvider = new Mock<IConfigProvider<MicSwitchHotkeyConfig>>();
             configProvider.Setup(x => x.WhenChanged).Returns(configChanges);
+
+            // The manager plays per-device notifications: a default main config (global values)
+            // and a notifications manager that records nothing in these binding-only tests
+            mainConfigProvider = new Mock<IConfigProvider<MicSwitchConfig>>();
+            mainConfigProvider.SetupGet(x => x.ActualConfig).Returns(new MicSwitchConfig());
+            notificationsManager = new Mock<IAudioNotificationsManager>();
 
             devices = new TestDeviceCollection();
             deviceProvider = new Mock<IMMCaptureDeviceProvider>();
@@ -77,6 +86,8 @@ namespace MicSwitch.Tests.Services
             configProvider.SetupGet(x => x.ActualConfig).Returns(config);
             return new DeviceHotkeyManager(
                 configProvider.Object,
+                mainConfigProvider.Object,
+                notificationsManager.Object,
                 deviceProvider.Object,
                 controllerFactory.Object,
                 trackerFactory.Object,

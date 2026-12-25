@@ -34,7 +34,10 @@ namespace MicSwitch.MainWindow.ViewModels
         private readonly IStartupManager startupManager;
         private readonly IAppArguments appArguments;
         private readonly IApplicationAccessor applicationAccessor;
-        private readonly ObservableAsPropertyHelper<TwoStateNotification> audioNotificationSource;
+
+        // Guards the save path while the notification UI is being reloaded after a device switch
+        // or a config save, so reloading never feeds back into a config write
+        private bool reloadingNotifications;
 
         private static readonly Binder<MainWindowViewModel> Binder = new();
 
@@ -112,17 +115,6 @@ namespace MicSwitch.MainWindow.ViewModels
             }
             this.RaiseWhenSourceValue(x => x.ShowOverlaySettings, Overlay, x => x.OverlayVisibilityMode).AddTo(Anchors);
 
-            audioNotificationSource = Observable.Merge(
-                    AudioSelectorWhenMuted.ObservableForProperty(x => x.SelectedValue, skipInitial: true),
-                    AudioSelectorWhenUnmuted.ObservableForProperty(x => x.SelectedValue, skipInitial: true))
-                .Select(x => new TwoStateNotification
-                {
-                    On = AudioSelectorWhenUnmuted.SelectedValue,
-                    Off = AudioSelectorWhenMuted.SelectedValue
-                })
-                .ToProperty(this, x => x.AudioNotification)
-                .AddTo(Anchors);
-
             this.WhenAnyValue(x => x.AudioNotificationVolume)
                 .Subscribe(x =>
                 {
@@ -130,31 +122,24 @@ namespace MicSwitch.MainWindow.ViewModels
                 })
                 .AddTo(Anchors);
             
-            MicrophoneController.ObservableForProperty(x => x.Mute, skipInitial: true)
-                .DistinctUntilChanged()
-                .Where(x => !MicrophoneController.DeviceId.IsEmpty)
-                .Select(isMuted => isMuted.Value switch
-                {
-                    true => AudioNotification.Off,
-                    false => AudioNotification.On,
-                    _ => default(AudioNotificationType).ToString()
-                })
-                .Where(notificationToPlay => !string.IsNullOrEmpty(notificationToPlay))
-                .Select(notificationToPlay => Observable.FromAsync(async token =>
-                {
-                    Log.Debug($"Playing notification {notificationToPlay}, volume: {AudioNotificationVolume}");
-                    try
-                    {
-                        await notificationsManager.PlayNotification(notificationToPlay, AudioNotificationVolume, token);
-                        Log.Debug($"Played notification {notificationToPlay}");
-                    }
-                    catch (Exception ex)
-                    {
-                        Log.Debug($"Failed to play notification {notificationToPlay}", ex);
-                    }
-                }))
-                .Switch()
-                .SubscribeToErrors(Log.HandleUiException)
+            // The notification UI always shows the selected device's settings: reload on device
+            // switch and on config changes (the listenables replay, so the initial state arrives too)
+            Observable.Merge(
+                    MicrophoneController.ObservableForProperty(x => x.DeviceId, skipInitial: true).ToUnit(),
+                    configProvider.ListenTo(x => x.Notifications).ToUnit(),
+                    configProvider.ListenTo(x => x.NotificationVolume).ToUnit(),
+                    configProvider.ListenTo(x => x.DeviceNotifications).ToUnit())
+                .ObserveOn(uiScheduler)
+                .SubscribeSafe(_ => ReloadNotificationUi(), Log.HandleException)
+                .AddTo(Anchors);
+
+            // Edits to the selectors/volume are persisted back to the selected device's entry
+            Observable.Merge(
+                    AudioSelectorWhenMuted.ObservableForProperty(x => x.SelectedValue, skipInitial: true).ToUnit(),
+                    AudioSelectorWhenUnmuted.ObservableForProperty(x => x.SelectedValue, skipInitial: true).ToUnit(),
+                    this.ObservableForProperty(x => x.AudioNotificationVolume, skipInitial: true).ToUnit())
+                .Throttle(ConfigThrottlingTimeout)
+                .SubscribeSafe(() => SaveDeviceNotifications(), Log.HandleUiException)
                 .AddTo(Anchors);
 
             this.WhenAnyValue(x => x.WindowState)
@@ -180,18 +165,6 @@ namespace MicSwitch.MainWindow.ViewModels
             AddSoundCommand = CommandWrapper.Create(AddSoundCommandExecuted);
             PlaySoundCommand = CommandWrapper.Create(PlaySoundCommandExecuted);
 
-            Observable.Merge(configProvider.ListenTo(x => x.Notifications).ToUnit(), configProvider.ListenTo(x => x.NotificationVolume).ToUnit())
-                .Select(_ => new { configProvider.ActualConfig.Notifications, configProvider.ActualConfig.NotificationVolume })
-                .ObserveOn(uiScheduler)
-                .SubscribeSafe(cfg =>
-                {
-                    Log.Debug($"Applying new notification configuration: {cfg.DumpToTextRaw()} (current: {AudioNotification.DumpToTextRaw()}, volume: {AudioNotificationVolume})");
-                    AudioSelectorWhenMuted.SelectedValue = cfg.Notifications.Off;
-                    AudioSelectorWhenUnmuted.SelectedValue = cfg.Notifications.On;
-                    AudioNotificationVolume = cfg.NotificationVolume;
-                }, Log.HandleException)
-                .AddTo(Anchors);
-            
             configProvider.ListenTo(x => x.MinimizeOnClose)
                 .ObserveOn(uiScheduler)
                 .SubscribeSafe(x => MinimizeOnClose = x, Log.HandleException)
@@ -230,21 +203,17 @@ namespace MicSwitch.MainWindow.ViewModels
             Observable.Merge(
                     microphoneController.ObservableForProperty(x => x.MuteMode, skipInitial: true).ToUnit(),
                     waveOutDeviceSelector.ObservableForProperty(x => x.SelectedItem, skipInitial: true).ToUnit(),
-                    this.ObservableForProperty(x => x.AudioNotification, skipInitial: true).ToUnit(),
                     this.ObservableForProperty(x => x.MinimizeOnClose, skipInitial: true).ToUnit(),
                     this.ObservableForProperty(x => x.Width, skipInitial: true).ToUnit(),
                     this.ObservableForProperty(x => x.Height, skipInitial: true).ToUnit(),
                     this.ObservableForProperty(x => x.Top, skipInitial: true).ToUnit(),
                     this.ObservableForProperty(x => x.Left, skipInitial: true).ToUnit(),
-                    this.ObservableForProperty(x => x.AudioNotificationVolume, skipInitial: true).ToUnit(),
                     this.ObservableForProperty(x => x.StartMinimized, skipInitial: true).ToUnit())
                 .Throttle(ConfigThrottlingTimeout)
                 .ObserveOn(uiScheduler)
                 .SubscribeSafe(() =>
                 {
                     var config = configProvider.ActualConfig.CloneJson();
-                    config.Notifications = AudioNotification;
-                    config.NotificationVolume = AudioNotificationVolume;
                     config.StartMinimized = StartMinimized;
                     config.MinimizeOnClose = MinimizeOnClose;
                     config.OutputDeviceId = waveOutDeviceSelector.SelectedItem?.Id;
@@ -363,6 +332,83 @@ namespace MicSwitch.MainWindow.ViewModels
             await notificationsManager.PlayNotification(notificationToPlay, AudioNotificationVolume, CancellationToken.None);
         }
 
+        /// <summary>
+        ///     Loads the notification settings of the currently selected device into the UI: the
+        ///     device's own entry, or the global defaults when it has none (or the selection is
+        ///     empty / "All devices").
+        /// </summary>
+        private void ReloadNotificationUi()
+        {
+            reloadingNotifications = true;
+            try
+            {
+                var deviceId = MicrophoneController.DeviceId;
+                var settings = DeviceNotificationPolicy.GetEffective(configProvider.ActualConfig, deviceId.LineId);
+                Log.Debug($"Applying notification settings for '{deviceId}' (global defaults: {DeviceNotificationPolicy.IsGlobalTarget(deviceId.LineId)}): on={settings.On}, off={settings.Off}, volume={settings.Volume}");
+                AudioSelectorWhenUnmuted.SelectedValue = settings.On;
+                AudioSelectorWhenMuted.SelectedValue = settings.Off;
+                AudioNotificationVolume = settings.Volume;
+            }
+            finally
+            {
+                reloadingNotifications = false;
+            }
+        }
+
+        /// <summary>
+        ///     Persists the notification settings currently shown in the UI: the selected device's
+        ///     own entry, or the global defaults when the selection is empty / "All devices". An
+        ///     entry that merely duplicates the global defaults is pruned instead of stored.
+        /// </summary>
+        private void SaveDeviceNotifications()
+        {
+            if (reloadingNotifications)
+            {
+                // The UI was just reloaded from the config itself - nothing was changed by the user
+                Log.Debug("Notification settings reload is in progress, skipping save");
+                return;
+            }
+
+            var deviceId = MicrophoneController.DeviceId;
+            var isGlobal = DeviceNotificationPolicy.IsGlobalTarget(deviceId.LineId);
+            var on = AudioSelectorWhenUnmuted.SelectedValue;
+            var off = AudioSelectorWhenMuted.SelectedValue;
+            var volume = AudioNotificationVolume;
+            Log.Debug($"Saving notification settings for '{(isGlobal ? "global defaults" : deviceId.LineId)}': on={on}, off={off}, volume={volume}");
+
+            var config = configProvider.ActualConfig.CloneJson();
+            if (isGlobal)
+            {
+                config.Notifications = new TwoStateNotification {On = on, Off = off};
+                config.NotificationVolume = volume;
+            }
+            else
+            {
+                // hand-edited configs may carry an explicit null (the startup repair normally
+                // replaces it already): treat it as empty instead of crashing
+                config.DeviceNotifications ??= new Dictionary<string, DeviceNotificationSettings>();
+                var settings = new DeviceNotificationSettings {On = on, Off = off, Volume = volume};
+                if (DeviceNotificationPolicy.IsGlobalDefault(settings, config))
+                {
+                    config.DeviceNotifications.Remove(deviceId.LineId);
+                }
+                else
+                {
+                    config.DeviceNotifications[deviceId.LineId] = settings;
+                }
+            }
+
+            if (JsonConvert.SerializeObject(config) == JsonConvert.SerializeObject(configProvider.ActualConfig))
+            {
+                // The values were applied from the config itself (e.g. a device switch reload) -
+                // skip the redundant write and any resulting feedback loop
+                Log.Debug("Notification settings are unchanged, skipping save");
+                return;
+            }
+
+            configProvider.Save(config);
+        }
+
         public WindowState WindowState { get; set; }
 
         public bool ShowOverlaySettings => Overlay.OverlayVisibilityMode != OverlayVisibilityMode.Never;
@@ -400,8 +446,6 @@ namespace MicSwitch.MainWindow.ViewModels
         public double Left { get; set; }
 
         public double Top { get; set; }
-
-        public TwoStateNotification AudioNotification => audioNotificationSource.Value;
 
         public float AudioNotificationVolume { get; set; }
 

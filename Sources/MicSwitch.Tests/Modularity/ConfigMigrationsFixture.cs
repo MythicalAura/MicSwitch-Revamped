@@ -272,5 +272,56 @@ namespace MicSwitch.Tests.Modularity
             mainProvider.Verify(x => x.Save(It.IsAny<MicSwitchConfig>()), Times.Never);
             overlayProvider.Verify(x => x.Save(It.IsAny<MicSwitchOverlayConfig>()), Times.Never);
         }
+
+        [Test]
+        public void ShouldRepairNullDeviceNotificationsDictionary()
+        {
+            // Hand-edited configs may carry an explicit null: it is repaired once instead of
+            // crashing the per-device save pipeline later on
+            var config = new MicSwitchConfig
+            {
+                DeviceNotifications = null
+            };
+            var provider = CreateProvider(config);
+
+            ConfigMigrations.ActualizeDeviceNotificationsConfig(log, provider.Object);
+
+            provider.Verify(x => x.Save(It.Is<MicSwitchConfig>(c =>
+                c.DeviceNotifications != null &&
+                c.DeviceNotifications.Count == 0)), Times.Once);
+        }
+
+        [Test]
+        public void ShouldNotTouchMainConfigWhenDeviceNotificationsIsPresent()
+        {
+            // The dictionary is additive (the version is not bumped): a config that already
+            // carries one is never rewritten
+            var provider = CreateProvider(new MicSwitchConfig());
+
+            ConfigMigrations.ActualizeDeviceNotificationsConfig(log, provider.Object);
+
+            provider.Verify(x => x.Save(It.IsAny<MicSwitchConfig>()), Times.Never);
+        }
+
+        [Test]
+        public void ShouldKeepGlobalDefaultsWhenRepairingDeviceNotifications()
+        {
+            var config = new MicSwitchConfig
+            {
+                Notifications = new TwoStateNotification { On = "MyOn", Off = "MyOff" },
+                NotificationVolume = 0.4f,
+                DeviceNotifications = null
+            };
+            var provider = CreateProvider(config);
+
+            ConfigMigrations.ActualizeDeviceNotificationsConfig(log, provider.Object);
+
+            // the global values stay as the defaults for devices without their own entry
+            provider.Verify(x => x.Save(It.Is<MicSwitchConfig>(c =>
+                c.Notifications.On == "MyOn" &&
+                c.Notifications.Off == "MyOff" &&
+                c.NotificationVolume == 0.4f &&
+                c.DeviceNotifications != null)), Times.Once);
+        }
     }
 }

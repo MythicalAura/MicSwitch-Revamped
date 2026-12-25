@@ -160,6 +160,32 @@ namespace MicSwitch.Modularity
         }
 
         /// <summary>
+        ///     Repairs the per-device notification settings of the main config
+        ///     (<see cref="MicSwitchConfig.DeviceNotifications"/>): the dictionary is additive and
+        ///     needs no format version, only hand-edited configs carrying an explicit null are
+        ///     replaced with an empty one. The global
+        ///     <see cref="MicSwitchConfig.Notifications"/>/<see cref="MicSwitchConfig.NotificationVolume"/>
+        ///     values stay as the defaults for devices without their own entry.
+        /// </summary>
+        internal static void ActualizeDeviceNotificationsConfig(IFluentLog log, IConfigProvider<MicSwitchConfig> mainConfigProvider)
+        {
+            log.Debug($"Actualizing per-device notification settings of {mainConfigProvider}");
+
+            var config = mainConfigProvider.ActualConfig.CloneJson();
+            if (config.DeviceNotifications != null)
+            {
+                // Do not rewrite the config file on every startup when there is nothing to repair
+                log.Debug("Main configuration is up-to-date");
+                return;
+            }
+
+            log.Warn("Main configuration carries a null per-device notification dictionary, repairing it");
+            config.DeviceNotifications = new Dictionary<string, DeviceNotificationSettings>();
+            mainConfigProvider.Save(config);
+            log.Debug("Main configuration updated successfully");
+        }
+
+        /// <summary>
         ///     Migrates the obsolete overlay fields of the main config into <see cref="MicSwitchOverlayConfig"/>.
         /// </summary>
         internal static void ActualizeOverlayConfig(IFluentLog log, IConfigProvider<MicSwitchConfig> mainConfigProvider, IConfigProvider<MicSwitchOverlayConfig> overlayConfigProvider)

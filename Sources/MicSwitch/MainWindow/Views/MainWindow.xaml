@@ -161,7 +161,8 @@
 
                     <Separator Grid.ColumnSpan="2" />
 
-                    <TextBlock Style="{StaticResource SettingsLabelStyle}" Text="Notification:" />
+                    <TextBlock Style="{StaticResource SettingsLabelStyle}" Text="Notification:"
+                               ToolTip="Sounds played when the selected microphone is muted/un-muted. With 'All devices' selected, edits the global defaults" />
                     <st:StackPanel>
                         <TextBlock Text="when muted" />
                         <ContentPresenter Width="22" Height="22" 
@@ -181,7 +182,8 @@
                                       Margin="0" />
                     </st:StackPanel>
 
-                    <TextBlock Style="{StaticResource SettingsLabelStyle}" Text="Notification volume:" />
+                    <TextBlock Style="{StaticResource SettingsLabelStyle}" Text="Notification volume:"
+                               ToolTip="Notification volume of the selected microphone. With 'All devices' selected, edits the global default" />
                     <st:StackPanel>
                         <Slider Width="160"
                                 Value="{Binding AudioNotificationVolume}"
