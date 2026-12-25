@@ -3,9 +3,11 @@ name: Release
 # Publishes a Squirrel release (Setup.exe + full nupkg + RELEASES - the layout the
 # in-app updater consumes) whenever main receives a push whose assembly version has
 # not been released yet. Versioning is manual: bump AssemblyVersion in
-# Sources/MicSwitch/Properties/AssemblyInfo.cs, get it onto main, and this workflow
-# tags v<version> and publishes. A push without a version bump fails fast with a
-# clear message instead of double-publishing the same version.
+# Sources/MicSwitch/Properties/AssemblyInfo.cs, add the matching ## [x.y.z] section
+# to CHANGELOG.md (it becomes the release notes), and get it onto main; this workflow
+# then tags v<version> and publishes. The push trigger is scoped to AssemblyInfo.cs
+# so docs/workflow-only pushes don't start a release run with nothing to publish; a
+# version push that is already released still fails fast with a clear message.
 #
 # The packaging recipe was validated locally against the upstream iXab3r/MicSwitch
 # release layout (app files under lib\.net45\ in the package, RELEASES as a
@@ -18,6 +20,8 @@ name: Release
 on:
   push:
     branches: [main]
+    paths:
+      - 'Sources/MicSwitch/Properties/AssemblyInfo.cs'
   workflow_dispatch:
 
 permissions:
@@ -193,7 +197,27 @@ jobs:
           if ($LASTEXITCODE -ne 0) { throw "git tag failed (exit code $LASTEXITCODE)" }
           git push origin "refs/tags/$env:TAG"
           if ($LASTEXITCODE -ne 0) { throw "pushing the tag failed (exit code $LASTEXITCODE)" }
-          $subject = git log -1 --pretty=%s ${{ github.sha }}
-          $notes = "Automated release from main: $subject (${{ github.sha }}).`n`nInstall: MicSwitch-RevampedSetup.$env:VERSION.exe (per-user install, no admin rights required). The in-app updater picks up this release once the repository is public."
+          # Release notes come from the matching ## [x.y.z] section of CHANGELOG.md.
+          $notes = $null
+          if (Test-Path CHANGELOG.md) {
+              $headerPattern = '^##\s*\[' + [regex]::Escape($env:VERSION) + '\]'
+              $inSection = $false
+              $section = New-Object System.Collections.Generic.List[string]
+              foreach ($line in (Get-Content CHANGELOG.md)) {
+                  if ($line -match '^\s*##\s*\[') {
+                      if ($inSection) { break }
+                      if ($line -match $headerPattern) { $inSection = $true }
+                      continue
+                  }
+                  if ($inSection) { $section.Add($line) }
+              }
+              $body = ($section -join "`n").Trim()
+              if ($body) { $notes = $body }
+          }
+          if (-not $notes) {
+              Write-Host "::warning title=Missing changelog section::No '## [$env:VERSION]' section found in CHANGELOG.md - publishing with a generic note; add the section for this version."
+              $notes = "See the commit history for the changes in this release."
+          }
+          $notes += "`n`n---`nInstall: MicSwitch-RevampedSetup.$env:VERSION.exe (per-user install, no admin rights required). The in-app updater picks up this release once the repository is public."
           gh release create $env:TAG packaging/release/MicSwitch-RevampedSetup.$env:VERSION.exe packaging/release/MicSwitch-Revamped-$env:VERSION-full.nupkg packaging/release/RELEASES --title "MicSwitch-Revamped v$env:VERSION" --notes $notes
           if ($LASTEXITCODE -ne 0) { throw "gh release create failed (exit code $LASTEXITCODE)" }
