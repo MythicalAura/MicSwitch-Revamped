@@ -105,6 +105,7 @@ namespace MicSwitch.MainWindow.ViewModels
                 .AddTo(Anchors);
         
             hotkeyConfigProvider.ListenTo(x => x.DeviceId)
+                .ObserveOn(uiScheduler)
                 .SubscribeSafe(x =>
                 {
                     Log.Debug($"Device line configuration changed, lineId: {x}, known lines: {Devices.Dump()}");
