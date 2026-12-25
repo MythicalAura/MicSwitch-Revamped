@@ -4,7 +4,7 @@
     <TargetFramework>net10.0-windows10.0.20348.0</TargetFramework>
     <LangVersion>latest</LangVersion>
     <GenerateAssemblyInfo>false</GenerateAssemblyInfo>
-    <AssemblyName>MicSwitch</AssemblyName>
+    <AssemblyName>MicSwitch-Revamped</AssemblyName>
     <OutputPath>..\bin</OutputPath>
     <Copyright>Copyright © Xab3r 2021</Copyright>
     <UseWPF>true</UseWPF>
@@ -20,7 +20,7 @@
     <RepositoryType>git</RepositoryType>
     <RepositoryUrl>https://github.com/MythicalAura/MicSwitch-Revamped</RepositoryUrl>
     <SatelliteResourceLanguages>en</SatelliteResourceLanguages>
-    <Title>MicSwitch</Title>
+    <Title>MicSwitch-Revamped</Title>
   </PropertyGroup>
   <PropertyGroup Condition="'$(Configuration)' == 'Debug'">
     <!-- Debug builds run unelevated (asInvoker) so launching/stopping the app during development

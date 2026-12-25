@@ -1,4 +1,5 @@
-﻿using System.Drawing;
+﻿using System.Collections.Generic;
+using System.Drawing;
 using System.Windows;
 using MicSwitch.MainWindow.Models;
 using Newtonsoft.Json;
@@ -34,6 +35,15 @@ namespace MicSwitch.Modularity
         };
 
         public float NotificationVolume { get; set; } = 1;
+
+        /// <summary>
+        ///     Per-device notification sounds and volume, keyed by
+        ///     <see cref="PoeShared.Audio.Models.MMDeviceId.LineId"/>. Additive field: older config
+        ///     files simply deserialize without it (the empty dictionary default applies).
+        ///     The global <see cref="Notifications"/>/<see cref="NotificationVolume"/> values above
+        ///     stay as the defaults for devices without their own entry.
+        /// </summary>
+        public Dictionary<string, DeviceNotificationSettings> DeviceNotifications { get; set; } = new();
         
         [Obsolete("Replaced with MicSwitchHotkeyConfig")]
         public MuteMode? MuteMode { get; set; }
@@ -68,6 +78,13 @@ namespace MicSwitch.Modularity
         [Obsolete("Replaced with OverlayVisibilityMode")]
         public byte[] MicrophoneIcon { get; set; }
 
+        /// <summary>
+        ///     Config format version. Do not bump it without registering a
+        ///     <c>ConfigMetadataConverter</c> for the old version: on a mismatch
+        ///     <c>PoeConfigConverter</c> replaces the file's data with a default instance when no
+        ///     converter is found (silent data loss). Additive fields are versionless by design -
+        ///     deserializing an older file keeps the property initializers for the missing fields.
+        /// </summary>
         public int Version { get; set; } = 1;
     }
 }

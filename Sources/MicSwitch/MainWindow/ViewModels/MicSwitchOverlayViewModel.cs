@@ -1,7 +1,6 @@
 using System.Windows;
 using System.Windows.Input;
 using System.Windows.Media;
-using MaterialDesignThemes.Wpf;
 using MicSwitch.MainWindow.Models;
 using MicSwitch.Modularity;
 using MicSwitch.Services;
@@ -23,17 +22,6 @@ namespace MicSwitch.MainWindow.ViewModels
             Binder.BindIf(x => x.MicrophoneDeviceController != null && x.MicrophoneDeviceController.Mute.HasValue, x => x.MicrophoneDeviceController.Mute.Value)
                 .Else(x => false)
                 .To(x => x.MicrophoneMute);
-            
-            Binder.BindIf(x => x.OutputDeviceController != null, x => x.OutputDeviceController.Volume)
-                .Else(x => default)
-                .To(x => x.OutputVolume);
-            Binder.BindIf(x => x.OutputDeviceController != null && x.OutputDeviceController.Mute == true, x => PackIconKind.VolumeMute)
-                .ElseIf(x => x.OutputVolume <= 0, x => PackIconKind.VolumeOff)
-                .ElseIf(x => x.OutputVolume <= 0.33, x => PackIconKind.VolumeLow)
-                .ElseIf(x => x.OutputVolume <= 0.66, x => PackIconKind.VolumeMedium)
-                .ElseIf(x => x.OutputVolume > 0.66, x => PackIconKind.VolumeHigh)
-                .Else(x => PackIconKind.None)
-                .To(x => x.OutputVolumeKind);
         }
 
         public MicSwitchOverlayViewModel(
@@ -131,21 +119,8 @@ namespace MicSwitch.MainWindow.ViewModels
                 }, Log.HandleUiException)
                 .AddTo(Anchors);
             
-            var showOutputIconSource = this.WhenAnyValue(x => x.OutputDeviceController.Volume, x => x.OutputDeviceController.Mute);
-
-            showOutputIconSource.SubscribeSafe(_ => ShowOutputIcon = true, Log.HandleUiException).AddTo(Anchors);
-
-            Observable.Merge(
-                    showOutputIconSource.Select(x => Observable.Timer(TimeSpan.FromSeconds(2))).Switch().ToUnit(),
-                    this.WhenAnyValue(x => x.MicrophoneMute).ToUnit())
-                .SubscribeSafe(_ => ShowOutputIcon = false, Log.HandleUiException)
-                .AddTo(Anchors);
-            
             Binder.Attach(this).AddTo(Anchors);
         }
-
-        public float? OutputVolume { get; [UsedImplicitly] private set; }
-        public PackIconKind OutputVolumeKind { get; [UsedImplicitly] private set; }
 
         public bool IsEnabled
         {
@@ -153,13 +128,10 @@ namespace MicSwitch.MainWindow.ViewModels
             set => overlayWindowController.IsEnabled = value;
         }
         
-        public bool ShowOutputIcon { get; private set; }
-
         public bool MicrophoneMute { get; [UsedImplicitly] private set; }
 
         public OverlayVisibilityMode OverlayVisibilityMode { get; set; }
         public IMMDeviceController MicrophoneDeviceController { get; set; }
-        public IMMDeviceController OutputDeviceController { get; set; }
 
         public ImageSource MicrophoneImage => imageProvider.MicrophoneImage;
 

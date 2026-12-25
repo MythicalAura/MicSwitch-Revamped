@@ -105,6 +105,8 @@ internal abstract class MediaControllerBase<TConfig> : DisposableReactiveObjectW
             consumer).AddTo(Anchors);
     }
 
+    protected IFactory<IHotkeyEditorViewModel> HotkeyEditorFactory => hotkeyEditorFactory;
+
     protected IHotkeyTracker PrepareTracker(
         HotkeyMode hotkeyMode,
         IHotkeyEditorViewModel hotkeyEditor)
@@ -160,6 +162,7 @@ internal abstract class MediaControllerBase<TConfig> : DisposableReactiveObjectW
         var result = owner.hotkeyEditorFactory.Create();
 
         owner.hotkeyConfigProvider.ListenTo(fieldToMonitor)
+            .ObserveOn(owner.uiScheduler)
             .Select(x => x ?? HotkeyConfig.Empty)
             .SubscribeSafe(config =>
             {
@@ -170,6 +173,7 @@ internal abstract class MediaControllerBase<TConfig> : DisposableReactiveObjectW
 
         result.ObservableForProperty(x => x.Properties, skipInitial: true)
             .Throttle(ConfigThrottlingTimeout)
+            .ObserveOn(owner.uiScheduler)
             .SubscribeSafe(() =>
             {
                 var hotkeyConfig = owner.hotkeyConfigProvider.ActualConfig.CloneJson();

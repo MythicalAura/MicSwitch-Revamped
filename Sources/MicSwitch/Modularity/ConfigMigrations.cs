@@ -1,4 +1,6 @@
+using System.Collections.Generic;
 using MicSwitch.MainWindow.Models;
+using PoeShared.Audio.Models;
 using PoeShared.Logging;
 using PoeShared.Modularity;
 using PoeShared.Scaffolding;
@@ -78,6 +80,111 @@ namespace MicSwitch.Modularity
             mainConfig.MuteMode = null;
             mainConfigProvider.Save(mainConfig);
             log.Debug("Config format updated successfully");
+        }
+
+        /// <summary>
+        ///     Migrates the obsolete top-level hotkey slots of <see cref="MicSwitchHotkeyConfig"/>
+        ///     into the per-device bindings (<see cref="MicSwitchHotkeyConfig.DeviceHotkeys"/>). The
+        ///     legacy slots move into the entry of the currently selected microphone - or the
+        ///     "All devices" entry when the selection is empty or already "All devices" - so existing
+        ///     setups keep behaving exactly as before the upgrade. Gated on the presence of the
+        ///     legacy fields (not on the config version: bumping the version without a registered
+        ///     converter would make <c>PoeConfigConverter</c> drop the file's data entirely).
+        /// </summary>
+        internal static void ActualizePerDeviceHotkeyConfig(IFluentLog log, IConfigProvider<MicSwitchConfig> mainConfigProvider, IConfigProvider<MicSwitchHotkeyConfig> hotkeyConfigProvider)
+        {
+            log.Debug($"Actualizing per-device hotkey bindings of {hotkeyConfigProvider}");
+
+            var config = hotkeyConfigProvider.ActualConfig.CloneJson();
+            if (config.Hotkey == null &&
+                config.HotkeyForToggle == null &&
+                config.HotkeyForMute == null &&
+                config.HotkeyForUnmute == null &&
+                config.HotkeyForPushToTalk == null &&
+                config.HotkeyForPushToMute == null)
+            {
+                // Do not rewrite the config file on every startup when there is nothing to migrate
+                log.Debug("Hotkey configuration has no legacy top-level bindings, nothing to migrate");
+                return;
+            }
+
+            var mainConfig = mainConfigProvider.ActualConfig.CloneJson();
+            var selected = mainConfig.MicrophoneLineId;
+            var targetKey = selected.IsEmpty || selected.LineId == MMDeviceId.All.LineId
+                ? MMDeviceId.All.LineId
+                : selected.LineId;
+
+            log.Warn($"Hotkey configuration carries legacy top-level bindings, moving them into the per-device bindings of '{targetKey}'");
+
+            // hand-edited configs may carry an explicit null: treat it as empty
+            config.DeviceHotkeys ??= new Dictionary<string, DeviceHotkeyBindings>();
+            var entry = config.DeviceHotkeys.TryGetValue(targetKey, out var existing) ? existing : new DeviceHotkeyBindings();
+            if (config.Hotkey != null)
+            {
+                entry.Hotkey = config.Hotkey;
+            }
+
+            if (config.HotkeyForToggle != null)
+            {
+                entry.HotkeyForToggle = config.HotkeyForToggle;
+            }
+
+            if (config.HotkeyForMute != null)
+            {
+                entry.HotkeyForMute = config.HotkeyForMute;
+            }
+
+            if (config.HotkeyForUnmute != null)
+            {
+                entry.HotkeyForUnmute = config.HotkeyForUnmute;
+            }
+
+            if (config.HotkeyForPushToTalk != null)
+            {
+                entry.HotkeyForPushToTalk = config.HotkeyForPushToTalk;
+            }
+
+            if (config.HotkeyForPushToMute != null)
+            {
+                entry.HotkeyForPushToMute = config.HotkeyForPushToMute;
+            }
+
+            config.DeviceHotkeys[targetKey] = entry;
+            config.Hotkey = null;
+            config.HotkeyForToggle = null;
+            config.HotkeyForMute = null;
+            config.HotkeyForUnmute = null;
+            config.HotkeyForPushToTalk = null;
+            config.HotkeyForPushToMute = null;
+
+            hotkeyConfigProvider.Save(config);
+            log.Debug("Hotkey configuration updated successfully");
+        }
+
+        /// <summary>
+        ///     Repairs the per-device notification settings of the main config
+        ///     (<see cref="MicSwitchConfig.DeviceNotifications"/>): the dictionary is additive and
+        ///     needs no format version, only hand-edited configs carrying an explicit null are
+        ///     replaced with an empty one. The global
+        ///     <see cref="MicSwitchConfig.Notifications"/>/<see cref="MicSwitchConfig.NotificationVolume"/>
+        ///     values stay as the defaults for devices without their own entry.
+        /// </summary>
+        internal static void ActualizeDeviceNotificationsConfig(IFluentLog log, IConfigProvider<MicSwitchConfig> mainConfigProvider)
+        {
+            log.Debug($"Actualizing per-device notification settings of {mainConfigProvider}");
+
+            var config = mainConfigProvider.ActualConfig.CloneJson();
+            if (config.DeviceNotifications != null)
+            {
+                // Do not rewrite the config file on every startup when there is nothing to repair
+                log.Debug("Main configuration is up-to-date");
+                return;
+            }
+
+            log.Warn("Main configuration carries a null per-device notification dictionary, repairing it");
+            config.DeviceNotifications = new Dictionary<string, DeviceNotificationSettings>();
+            mainConfigProvider.Save(config);
+            log.Debug("Main configuration updated successfully");
         }
 
         /// <summary>

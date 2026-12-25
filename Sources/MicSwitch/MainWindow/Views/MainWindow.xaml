@@ -70,6 +70,21 @@
                 <Setter Property="Foreground" Value="{StaticResource OverlayBackgroundBrushKey}" />
                 <Setter Property="Background" Value="{StaticResource OverlayForegroundBrushKey}" />
             </Style>
+            <!-- App-side replacement for the PoeShared.Wpf ErrorMonitorView.xaml template: the view
+                 model type is internal to that submodule, so the app cannot re-key a DataType
+                 template for it. An explicit ContentTemplate on the control takes precedence over
+                 the implicit one, and the path-only bindings need no type reference. The only
+                 deliberate difference is the button text ("Report" instead of "Report a problem"). -->
+            <DataTemplate x:Key="ErrorMonitorContentTemplate">
+                <st:StackPanel Orientation="Horizontal">
+                    <eye:ButtonEx Command="{Binding ReportProblemCommand}"
+                                  Icon="&#xf071;"
+                                  Content="Report" />
+                    <eye:ButtonEx Command="{Binding ThrowExceptionCommand}"
+                                  Visibility="{Binding ThrowExceptionCommand, Converter={StaticResource NullToCollapsedConverter}}"
+                                  Content="Throw" />
+                </st:StackPanel>
+            </DataTemplate>
         </eye:SharedResourceDictionary>
     </Window.Resources>
 
@@ -100,7 +115,7 @@
                         <editors:AutoCompleteComboBox st:StackPanel.Fill="Fill"
                                                       HorizontalAlignment="Stretch" VerticalAlignment="Center"
                                                       ToolTip="Microphone line"
-                                                      Provider="{Binding MicrophoneController.KnownDevices}"
+                                                      Provider="{Binding MicrophoneController.SelectableDevices}"
                                                       Text="{Binding MicrophoneController.DeviceId.Name, Mode=OneWay, UpdateSourceTrigger=PropertyChanged}"
                                                       SelectedItem="{Binding MicrophoneController.DeviceId, Mode=TwoWay, UpdateSourceTrigger=PropertyChanged}">
                             <editors:AutoCompleteComboBox.ItemTemplate>
@@ -161,7 +176,8 @@
 
                     <Separator Grid.ColumnSpan="2" />
 
-                    <TextBlock Style="{StaticResource SettingsLabelStyle}" Text="Notification:" />
+                    <TextBlock Style="{StaticResource SettingsLabelStyle}" Text="Notification:"
+                               ToolTip="Sounds played when the selected microphone is muted/un-muted. With 'All devices' selected, edits the global defaults" />
                     <st:StackPanel>
                         <TextBlock Text="when muted" />
                         <ContentPresenter Width="22" Height="22" 
@@ -181,7 +197,8 @@
                                       Margin="0" />
                     </st:StackPanel>
 
-                    <TextBlock Style="{StaticResource SettingsLabelStyle}" Text="Notification volume:" />
+                    <TextBlock Style="{StaticResource SettingsLabelStyle}" Text="Notification volume:"
+                               ToolTip="Notification volume of the selected microphone. With 'All devices' selected, edits the global default" />
                     <st:StackPanel>
                         <Slider Width="160"
                                 Value="{Binding AudioNotificationVolume}"
@@ -202,10 +219,30 @@
                                       Margin="0" />
                     </st:StackPanel>
 
-                    <TextBlock Style="{StaticResource SettingsLabelStyle}" Text="Output device:" />
+                    <TextBlock Style="{StaticResource SettingsLabelStyle}" Text="Output device:"
+                               ToolTip="Output device of the notification sounds. With 'All devices' selected, edits the global default" />
                     <st:StackPanel>
-                        <ContentControl st:StackPanel.Fill="Fill" 
-                                        Content="{Binding WaveOutDeviceSelector}" />
+                        <ContentControl st:StackPanel.Fill="Fill"
+                                        Content="{Binding WaveOutDeviceSelector}">
+                            <ContentControl.ContentTemplate>
+                                <DataTemplate>
+                                    <st:StackPanel st:AutoGrid.RowHeightOverride="40" Orientation="Horizontal">
+                                        <editors:AutoCompleteComboBox st:StackPanel.Fill="Fill"
+                                                                      HorizontalAlignment="Stretch" VerticalAlignment="Center"
+                                                                      ToolTip="Notification output device"
+                                                                      Provider="{Binding KnownDevices}"
+                                                                      Text="{Binding SelectedItem.Name, Mode=OneWay, UpdateSourceTrigger=PropertyChanged}"
+                                                                      SelectedItem="{Binding SelectedItem, Mode=TwoWay, UpdateSourceTrigger=PropertyChanged}">
+                                            <editors:AutoCompleteComboBox.ItemTemplate>
+                                                <DataTemplate>
+                                                    <TextBlock Text="{Binding Name}"/>
+                                                </DataTemplate>
+                                            </editors:AutoCompleteComboBox.ItemTemplate>
+                                        </editors:AutoCompleteComboBox>
+                                    </st:StackPanel>
+                                </DataTemplate>
+                            </ContentControl.ContentTemplate>
+                        </ContentControl>
                     </st:StackPanel>
 
                     <Separator Grid.ColumnSpan="2" />
@@ -272,7 +309,8 @@
 
                     <Separator Grid.ColumnSpan="2" />
 
-                    <TextBlock Style="{StaticResource SettingsLabelStyle}" Text="Mute mode:" />
+                    <TextBlock Style="{StaticResource SettingsLabelStyle}" Text="Mute mode:"
+                               ToolTip="Mute mode of the selected microphone. With 'All devices' selected, edits the global default" />
                     <st:StackPanel>
                         <RadioButton
                             VerticalContentAlignment="Center"
@@ -292,6 +330,7 @@
                     </st:StackPanel>
 
                     <TextBlock Style="{StaticResource SettingsLabelStyle}" Text="Initial state:"
+                               ToolTip="Initial microphone state of the selected microphone. With 'All devices' selected, edits the global default"
                                IsEnabled="{Binding MicrophoneController.MuteMode, Converter={StaticResource EqualToTrueConverter}, ConverterParameter={x:Static models:MuteMode.ToggleMute}}" />
                     <st:StackPanel
                         IsEnabled="{Binding MicrophoneController.MuteMode, Converter={StaticResource EqualToTrueConverter}, ConverterParameter={x:Static models:MuteMode.ToggleMute}}">
@@ -312,7 +351,8 @@
                             Content="Un-mute" />
                     </st:StackPanel>
 
-                    <TextBlock Style="{StaticResource SettingsLabelStyle}" Text="Hotkey:" />
+                    <TextBlock Style="{StaticResource SettingsLabelStyle}" Text="Hotkey:"
+                               ToolTip="These keys are bound to the selected microphone only - switch the device above to edit or add its hotkeys" />
                     <ContentPresenter Content="{Binding MicrophoneController.Hotkey}"
                                       st:AutoGrid.RowHeightOverride="50" />
 
@@ -343,63 +383,13 @@
                         <ContentControl Content="{Binding MicrophoneController.HotkeyPushToMute}" />
                     </st:AutoGrid>
 
-                    <Separator Grid.ColumnSpan="2" />
-                    
-                    <TextBlock Style="{StaticResource SettingsLabelStyle}" Text="Volume control:" />
-                    <CheckBox
-                        HorizontalAlignment="Left"
-                        ToolTip="Enable output devices volume control"
-                        IsChecked="{Binding OutputController.IsEnabled, Mode=TwoWay}" />
-
-                    <st:AutoGrid RowHeightOverride="Auto"
-                                 Margin="0"
-                                 ColumnSpan="2"
-                                 Columns="120,*" ChildMargin="5" RowHeight="50"
-                                 Visibility="{Binding OutputController.IsEnabled, Converter={StaticResource TrueToVisibleFalseToCollapsedConverter}}">
-                        <TextBlock Style="{StaticResource SettingsLabelStyle}" Text="Output device:" />
-                        <st:StackPanel  st:AutoGrid.RowHeightOverride="40" Orientation="Horizontal" >
-                            <editors:AutoCompleteComboBox st:StackPanel.Fill="Fill"
-                                                          HorizontalAlignment="Stretch" VerticalAlignment="Center"
-                                                          ToolTip="Output device"
-                                                          Provider="{Binding OutputController.KnownDevices}"
-                                                          Text="{Binding OutputController.DeviceId.Name, Mode=OneWay, UpdateSourceTrigger=PropertyChanged}"
-                                                          SelectedItem="{Binding OutputController.DeviceId, Mode=TwoWay, UpdateSourceTrigger=PropertyChanged}">
-                                <editors:AutoCompleteComboBox.ItemTemplate>
-                                    <DataTemplate DataType="{x:Type models1:MMDeviceId}">
-                                        <TextBlock Text="{Binding Name}"/>
-                                    </DataTemplate>
-                                </editors:AutoCompleteComboBox.ItemTemplate>
-                            </editors:AutoCompleteComboBox>
-                            <TextBlock Style="{StaticResource WarningIconTextBlock}" Margin="2.5,0,0,0"
-                                       Visibility="{Binding OutputController.Controller.IsConnected, Converter={StaticResource TrueToCollapsedFalseToVisibleConverter}}"
-                                       ToolTip="Not connected" />
-                        </st:StackPanel>
-                        <TextBlock Style="{StaticResource SettingsLabelStyle}" Text="Output volume:" />
-                        <st:StackPanel VerticalAlignment="Center" IsEnabled="{Binding OutputController.Controller.IsConnected}">
-                            <Slider Width="160"
-                                    Value="{Binding OutputController.Volume}"
-                                    Minimum="0" Maximum="1"
-                                    Margin="0,2,5,0"
-                                    TickFrequency="0.05"
-                                    ToolTip="Volume"/>
-                            <TextBlock
-                                MinWidth="45">
-                                <TextBlock.Text>
-                                    <Binding Path="OutputController.Volume" StringFormat="{}{0:F1}%" Converter="{StaticResource DoubleToPercentConverter}" />
-                                </TextBlock.Text>
-                            </TextBlock>
-                        </st:StackPanel>
-                        <TextBlock Style="{StaticResource SettingsLabelStyle}" Text="for Toggle:" />
-                        <ContentControl Content="{Binding OutputController.HotkeyToggleMute}" />
-                        <TextBlock Style="{StaticResource SettingsLabelStyle}" Text="for Mute:" />
-                        <ContentControl Content="{Binding OutputController.HotkeyMute}" />
-                        <TextBlock Style="{StaticResource SettingsLabelStyle}" Text="for Un-mute:" />
-                        <ContentControl Content="{Binding OutputController.HotkeyUnmute}" />
-                        <TextBlock Style="{StaticResource SettingsLabelStyle}" Text="for Volume Up:" />
-                        <ContentControl Content="{Binding OutputController.HotkeyVolumeUp}" />
-                        <TextBlock Style="{StaticResource SettingsLabelStyle}" Text="for Volume Down:" />
-                        <ContentControl Content="{Binding OutputController.HotkeyVolumeDown}" />
-                    </st:AutoGrid>
+                    <eye:ButtonEx Grid.ColumnSpan="2"
+                                  HorizontalAlignment="Left"
+                                  Command="{Binding MicrophoneController.ResetAllHotkeysCommand}"
+                                  Icon="&#xf0e2;"
+                                  Margin="0,5,0,0"
+                                  ToolTip="Clears the per-device hotkey bindings of every microphone device"
+                                  Content="Reset all hotkeys" />
 
                     <Separator Grid.ColumnSpan="2" />
 
@@ -497,13 +487,14 @@
 
     <mah:MetroWindow.RightWindowCommands>
         <mah:WindowCommands ShowSeparators="True">
-            <StackPanel Orientation="Horizontal" ToolTip="Application is running without Administrator privileges, not all features may work correctly, e.g. global hotkeys"
-                        Visibility="{Binding IsElevated, Converter={StaticResource TrueToCollapsedFalseToVisibleConverter}}">
-                <materialDesign:PackIcon VerticalAlignment="Center" Kind="ShieldWarning" />
-                <TextBlock Margin="2.5,0,0,0" Text="USER-MODE" />
+            <StackPanel Orientation="Horizontal" ToolTip="Debug build - runs without Administrator privileges, so some features may not work correctly, e.g. global hotkeys"
+                        Visibility="{Binding IsDebugBuild, Converter={StaticResource TrueToVisibleFalseToCollapsedConverter}}">
+                <materialDesign:PackIcon VerticalAlignment="Center" Kind="Bug" />
+                <TextBlock Margin="2.5,0,0,0" Text="DEBUG" />
             </StackPanel>
             <StackPanel Orientation="Horizontal">
-                <eye:CachedContentControl Content="{Binding ErrorMonitor}"/>
+                <eye:CachedContentControl Content="{Binding ErrorMonitor}"
+                                          ContentTemplate="{StaticResource ErrorMonitorContentTemplate}"/>
                 <eye:ButtonEx Command="{Binding ApplicationUpdater.CheckForUpdatesCommand}"
                               ToolTip="Check for updates"
                               IsEnabled="{Binding IsIsolatedMode, Converter={StaticResource NotConverter}}"
