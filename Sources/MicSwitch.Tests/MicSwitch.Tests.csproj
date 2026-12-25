@@ -1,12 +1,17 @@
 ﻿<Project Sdk="Microsoft.NET.Sdk">
   <PropertyGroup>
-    <ProjectTypeGuids>{FAE04EC0-301F-11D3-BF4B-00C04F79EFBC}</ProjectTypeGuids>
     <TargetFramework>net6-windows10.0.20348.0</TargetFramework>
-    <LangVersion>7</LangVersion>
+    <LangVersion>latest</LangVersion>
     <AssemblyTitle>MicSwitch.Tests</AssemblyTitle>
     <Product>MicSwitch.Tests</Product>
     <Copyright>Copyright © Xab3r 2020</Copyright>
     <OutputPath>bin\$(Configuration)\</OutputPath>
+    <IsPackable>false</IsPackable>
+    <!-- The app config models use System.Windows types (Point/Size), same as PoeShared.Tests -->
+    <UseWPF>true</UseWPF>
+    <!-- The testhost inherits a transitive Microsoft.AspNetCore.App 6.0 requirement;
+         roll it forward to whatever modern runtime the machine/runner has (net6 is EOL). -->
+    <RollForward>LatestMajor</RollForward>
   </PropertyGroup>
   <PropertyGroup Condition=" '$(Configuration)|$(Platform)' == 'Debug|AnyCPU' ">
     <DebugType>full</DebugType>
@@ -15,9 +20,13 @@
     <DebugType>pdbonly</DebugType>
   </PropertyGroup>
   <ItemGroup>
-    <PackageReference Include="Moq" Version="4.10.0" />
-    <PackageReference Include="NUnit" Version="3.5.0" />
-    <PackageReference Include="Shouldly" Version="3.0.1" />
+    <!-- Test.Sdk + adapter were missing before - without them `dotnet test` cannot
+         discover or run any test (the CI test step was a silent no-op). -->
+    <PackageReference Include="Microsoft.NET.Test.Sdk" Version="17.9.0" />
+    <PackageReference Include="Moq" Version="4.20.70" />
+    <PackageReference Include="NUnit" Version="3.14.0" />
+    <PackageReference Include="NUnit3TestAdapter" Version="4.5.0" />
+    <PackageReference Include="Shouldly" Version="4.2.0" />
   </ItemGroup>
   <ItemGroup>
     <ProjectReference Include="..\MicSwitch\MicSwitch.csproj" />

@@ -109,27 +109,15 @@ internal sealed class MicrophoneControllerViewModel : MediaControllerBase<MicSwi
             .SubscribeSafe(_ =>
             {
                 Log.Debug($"Processing muteMode: {MuteMode}, {Controller}.Mute: {Controller.Mute}");
-                switch (MuteMode)
+                var mute = MuteModePolicy.GetInitialMute(MuteMode, InitialMicrophoneState);
+                if (mute.HasValue)
                 {
-                    case MuteMode.PushToTalk:
-                        Log.Debug($"{MuteMode} mute mode is enabled, muting microphone");
-                        Controller.Mute = true;
-                        break;
-                    case MuteMode.PushToMute:
-                        Log.Debug($"{MuteMode} mute mode is enabled, un-muting microphone");
-                        Controller.Mute = false;
-                        break;
-                    case MuteMode.ToggleMute when InitialMicrophoneState == MicrophoneState.Mute:
-                        Log.Debug($"{MuteMode} enabled, muting microphone");
-                        Controller.Mute = true;
-                        break;
-                    case MuteMode.ToggleMute when InitialMicrophoneState == MicrophoneState.Unmute:
-                        Log.Debug($"{MuteMode} enabled, un-muting microphone");
-                        Controller.Mute = false;
-                        break;
-                    default:
-                        Log.Debug($"{MuteMode} enabled, action is not needed");
-                        break;
+                    Log.Debug($"{MuteMode} mute mode is enabled, {(mute.Value ? "muting" : "un-muting")} microphone");
+                    Controller.Mute = mute;
+                }
+                else
+                {
+                    Log.Debug($"{MuteMode} enabled, action is not needed");
                 }
             }, Log.HandleUiException)
             .AddTo(Anchors);
@@ -140,20 +128,7 @@ internal sealed class MicrophoneControllerViewModel : MediaControllerBase<MicSwi
             .SubscribeSafe(async isActive =>
             {
                 Log.Debug($"Handling hotkey press (isActive: {isActive}), mute mode: {MuteMode}");
-                switch (MuteMode)
-                {
-                    case MuteMode.PushToTalk:
-                        Controller.Mute = !isActive;
-                        break;
-                    case MuteMode.PushToMute:
-                        Controller.Mute = isActive;
-                        break;
-                    case MuteMode.ToggleMute:
-                        Controller.Mute = !Controller.Mute;
-                        break;
-                    default:
-                        throw new ArgumentOutOfRangeException(nameof(MuteMode), MuteMode, @"Unsupported mute mode");
-                }
+                Controller.Mute = MuteModePolicy.GetHotkeyMute(MuteMode, isActive, Controller.Mute);
             }, Log.HandleUiException)
             .AddTo(Anchors);
 
