@@ -124,8 +124,10 @@ namespace MicSwitch.MainWindow.ViewModels
 
             // Render endpoints that exist only in Core Audio (e.g. the Realtek USB headphones): the
             // legacy waveOut mapper does not expose every active endpoint, while Windows' device
-            // picker does - such endpoints are listed with the CoreAudioOnly marker number and
-            // played via WASAPI (see NotificationSoundPlayer)
+            // picker does - such endpoints are listed with the CoreAudioOnly marker number; playback
+            // falls back to the default waveOut mapper device (WASAPI is avoided on purpose: starting
+            // a WASAPI session on some machines resets the endpoint's master volume - see
+            // NotificationSoundPlayer)
             var waveOutProductNames = waveOutDevices
                 .Where(x => x.DeviceNumber > 0)
                 .Select(x => x.WaveOutCapabilities.ProductName);

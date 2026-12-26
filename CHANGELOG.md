@@ -5,6 +5,14 @@ All notable changes to **MicSwitch-Revamped** are documented in this file.
 The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/),
 and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
+## [0.1.5] - 2026-12-26
+
+### Fixed
+- **Notification playback**: sounds now play through the legacy waveOut mapper - the same path the
+  preview button uses - instead of starting a WASAPI session, which on some machines resets the
+  output device's master volume to full scale and blasts the notification. The volume guard also
+  restores the device volume if anything moves it during playback.
+
 ## [0.1.4] - 2026-12-26
 
 ### Changed

@@ -7,7 +7,6 @@ using System.Threading.Tasks;
 using MicSwitch.Modularity;
 using NAudio.CoreAudioApi;
 using NAudio.Wave;
-using NAudio.Wasapi;
 using PoeShared.Audio.Services;
 using PoeShared.Logging;
 using PoeShared.Prism;
@@ -64,32 +63,39 @@ namespace MicSwitch.Services
                 using var rawStream = new MemoryStream(waveData);
                 using var waveStream = new WaveFileReader(rawStream);
                 using var blockAlignedStream = new BlockAlignReductionStream(waveStream);
-                if (deviceNumber > 0)
+
+                // The endpoint the notification sounds near: the named one when it resolves, the
+                // default render endpoint otherwise. Guarded for the whole playback because the audio
+                // stack on some machines resets its master volume when a playback session starts
+                // (see EndpointVolumeGuard)
+                using var deviceEnumerator = new MMDeviceEnumerator();
+                var renderEndpoint = ResolveRenderEndpoint(deviceEnumerator, deviceName)
+                                     ?? deviceEnumerator.GetDefaultAudioEndpoint(DataFlow.Render, Role.Multimedia);
+                using var volumeGuard = new EndpointVolumeGuard(renderEndpoint, Log);
+                try
                 {
-                    // A legacy waveOut device: the same path the shared audio player uses
+                    // Always the legacy waveOut mapper, the same path the notification preview uses:
+                    // starting a WASAPI session on some machines (USB audio drivers, virtual-audio
+                    // middleware) resets the endpoint's master volume to full scale and blasts the
+                    // notification. Core Audio-only endpoints cannot be targeted via waveOut; like the
+                    // preview they fall back to the default mapper device
+                    if (deviceNumber == NotificationOutputDevices.CoreAudioOnlyDeviceNumber)
+                    {
+                        Log.Debug(
+                            $"Output '{deviceName}' is not exposed by the waveOut mapper, playing on the default device instead");
+                    }
+
                     using var waveOut = new WaveOut(WaveCallbackInfo.FunctionCallback());
-                    waveOut.DeviceNumber = deviceNumber;
+                    if (deviceNumber > 0)
+                    {
+                        waveOut.DeviceNumber = deviceNumber;
+                    }
+
                     PlayAndWait(waveOut, blockAlignedStream, volume, cancellationToken);
                 }
-                else
+                finally
                 {
-                    // A Core Audio-only endpoint (or no device at all): WASAPI on the matching endpoint,
-                    // the default render endpoint as the fallback
-                    using var deviceEnumerator = new MMDeviceEnumerator();
-                    var mmDevice = ResolveRenderEndpoint(deviceEnumerator, deviceName);
-                    try
-                    {
-                        using var wasapiOut = new WasapiOut(
-                            mmDevice ?? deviceEnumerator.GetDefaultAudioEndpoint(DataFlow.Render, Role.Multimedia),
-                            AudioClientShareMode.Shared,
-                            useEventSync: true,
-                            latency: 200);
-                        PlayAndWait(wasapiOut, blockAlignedStream, volume, cancellationToken);
-                    }
-                    finally
-                    {
-                        mmDevice?.Dispose();
-                    }
+                    renderEndpoint.Dispose();
                 }
             }
             catch (Exception e)
