@@ -5,6 +5,31 @@ All notable changes to **MicSwitch-Revamped** are documented in this file.
 The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/),
 and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
+## [0.1.6] - 2026-12-26
+
+### Fixed
+- **Config migration**: obsolete hotkey/overlay settings now migrate even when a config
+  file carries only some of the legacy fields (hand-edited or partially migrated files
+  no longer strand them), and the overlay location/size are preserved instead of dropped.
+  The migrated Suppress flag defaults to off, matching the current default.
+- **Config loading**: a hand-edited config with an explicit null for the global
+  notification sounds no longer fails to load - the defaults are kept instead of the
+  whole file being discarded.
+- **Notification output device**: switching from a device with a custom output device to
+  "All devices" now shows the default output device instead of keeping the previous
+  selection, which a later save could have persisted to the wrong target.
+- **All-devices synchronization**: with synchronization disabled, newly connected devices
+  keep their own state, and device-side changes no longer rewrite the collection's
+  mute/volume behind its back.
+- **Notification playback**: the volume guard no longer races between the playback thread
+  and the audio callback thread, and a cancelled playback no longer touches the audio
+  endpoints.
+
+### Changed
+- **Settings saves**: every settings pipeline now skips the write when the values were
+  just applied from the config itself (e.g. on a device switch), so switching devices no
+  longer rewrites the config file and re-triggers settings updates.
+
 ## [0.1.5] - 2026-12-26
 
 ### Fixed
