@@ -88,7 +88,8 @@ internal sealed class MultimediaDeviceController : DisposableReactiveObject, IMM
 
 **Where it is used in MicSwitch:** `CollectionMMDevicesController` (device sync fan-out),
 `MultimediaDeviceController` (`IsConnected`), `ComplexMMDeviceController`
-(`SynchronizationIsEnabled`), `OutputControllerViewModel`, `HotkeyEditorViewModel`.
+(`SynchronizationIsEnabled`), `MainWindowViewModel`, `MicrophoneControllerViewModel`,
+`MediaControllerBase<TConfig>`, `HotkeyEditorViewModel` and `MicSwitchOverlayViewModel`.
 
 ## 3. Threading rules (Phase 5 audit)
 

@@ -225,6 +225,6 @@ jobs:
               Write-Host "::warning title=Missing changelog section::No '## [$env:VERSION]' section found in CHANGELOG.md - publishing with a generic note; add the section for this version."
               $notes = "See the commit history for the changes in this release."
           }
-          $notes += "`n`n---`nInstall: MicSwitch-RevampedSetup.$env:VERSION.exe (per-user install, no admin rights required). The in-app updater picks up this release once the repository is public."
+          $notes += "`n`n---`nInstall: MicSwitch-RevampedSetup.$env:VERSION.exe (per-user install, no admin rights required). The in-app updater picks up this release automatically."
           gh release create $env:TAG packaging/release/MicSwitch-RevampedSetup.$env:VERSION.exe packaging/release/MicSwitch-Revamped-$env:VERSION-full.nupkg packaging/release/RELEASES --title "MicSwitch-Revamped v$env:VERSION" --notes $notes
           if ($LASTEXITCODE -ne 0) { throw "gh release create failed (exit code $LASTEXITCODE)" }

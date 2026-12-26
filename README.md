@@ -1,6 +1,9 @@
 # MicSwitch-Revamped
 
 [![Build](https://github.com/MythicalAura/MicSwitch-Revamped/actions/workflows/build.yml/badge.svg)](https://github.com/MythicalAura/MicSwitch-Revamped/actions/workflows/build.yml)
+[![Version](https://img.shields.io/github/v/release/MythicalAura/MicSwitch-Revamped?label=version&color=blue)](https://github.com/MythicalAura/MicSwitch-Revamped/releases/latest)
+![Downloads](https://img.shields.io/github/downloads/MythicalAura/MicSwitch-Revamped/total)
+![Last commit](https://img.shields.io/github/last-commit/MythicalAura/MicSwitch-Revamped)
 ![.NET 10](https://img.shields.io/badge/.NET-10.0-512BD4?logo=dotnet&logoColor=white)
 ![Platform](https://img.shields.io/badge/platform-Windows%2010%20x64-0078D6?logo=windows&logoColor=white)
 ![License](https://img.shields.io/badge/license-AGPL--3.0-blue)
@@ -60,8 +63,8 @@ application:
 
 Prebuilt installers are published on the [Releases page](https://github.com/MythicalAura/MicSwitch-Revamped/releases)
 (`MicSwitch-RevampedSetup.<version>.exe`, per-user install, no admin rights required). The
-in-app updater picks up releases once the repository is public; until then, update manually
-by running the new Setup.exe.
+in-app updater picks up releases automatically; you can also update manually by running the
+new Setup.exe.
 
 Building from source takes a few minutes:
 

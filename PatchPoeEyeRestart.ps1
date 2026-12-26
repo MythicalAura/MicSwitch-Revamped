@@ -26,6 +26,14 @@
        the command restarts the running executable instead; Release keeps
        going through the launcher so the newest installed version comes back.
 
+    3. Updater version display (ApplicationUpdaterViewModel +
+       IApplicationUpdaterViewModel): status messages and the update info
+       interpolate System.Version directly, printing the internal four-part
+       numbering ("v0.1.2.0"). Fix: LatestVersion becomes a formatted string
+       (x.y.z, trailing-zero revision dropped) via a FormatPublicVersion
+       helper. (UpdateInfo is left alone: its release versions are
+       NuGet.SemanticVersion, which already prints three components.)
+
     The fixes cannot be pushed upstream, so this script applies them in place.
     It is idempotent: safe to run repeatedly, and safe to run on an
     already-patched tree.
@@ -182,6 +190,85 @@ else {
         $text = $text.Replace($oldCommand, $newCommand)
         Write-Patched $ViewModelFilePath $text $viewModel.Bom
         $patched += $ViewModelFilePath
+    }
+}
+
+# --- Fix 3: public x.y.z version display in the updater UI --------------------
+$interfaceFilePath = Join-Path (Split-Path -Parent $ViewModelFilePath) 'IApplicationUpdaterViewModel.cs'
+if (-not (Test-Path -LiteralPath $interfaceFilePath)) {
+    Write-Host "ERROR: file not found: $interfaceFilePath"
+    Write-Host "Run 'git submodule update --init' from the repository root first."
+    exit 1
+}
+
+$viewModel = Read-Patched $ViewModelFilePath
+if ($viewModel.Text.Contains('FormatPublicVersion')) {
+    Write-Host "OK: $ViewModelFilePath is already patched (version display) - nothing to do."
+}
+else {
+    $oldLatestVersion = @'
+    public Version LatestVersion => LatestUpdate?.FutureReleaseEntry?.Version?.Version;
+'@
+
+    $newLatestVersion = @'
+    public string LatestVersion => FormatPublicVersion(LatestUpdate?.FutureReleaseEntry?.Version?.Version);
+
+    /// <summary>
+    ///     Public version display: x.y.z. Internal assembly/release versions carry a fourth
+    ///     (revision) component; a trailing-zero revision is dropped so dialogs and status
+    ///     messages never show the internal four-part numbering (v0.1.2.0 -> v0.1.2).
+    /// </summary>
+    private static string FormatPublicVersion(Version version)
+    {
+        if (version == null)
+        {
+            return null;
+        }
+
+        return version.Revision == 0
+            ? $"{version.Major}.{version.Minor}.{version.Build}"
+            : version.ToString();
+    }
+'@
+
+    $text = $viewModel.Text
+    $oldLatestVersion = Normalize-Newlines $oldLatestVersion $text
+    $newLatestVersion = Normalize-Newlines $newLatestVersion $text
+
+    if (-not $text.Contains($oldLatestVersion)) {
+        $missing += "$ViewModelFilePath : the LatestVersion property"
+    }
+    else {
+        $text = $text.Replace($oldLatestVersion, $newLatestVersion)
+        Write-Patched $ViewModelFilePath $text $viewModel.Bom
+        $patched += $ViewModelFilePath
+    }
+}
+
+$interface = Read-Patched $interfaceFilePath
+if ($interface.Text.Contains('string LatestVersion { get; }')) {
+    Write-Host "OK: $interfaceFilePath is already patched (version display) - nothing to do."
+}
+else {
+    $oldMember = @'
+    Version LatestVersion { get; }
+'@
+
+    $newMember = @'
+    string LatestVersion { get; }
+'@
+
+    $text = $interface.Text
+    $oldMember = Normalize-Newlines $oldMember $text
+    $newMember = Normalize-Newlines $newMember $text
+
+    if (-not $text.Contains($oldMember)) {
+        $missing += "$interfaceFilePath : the LatestVersion interface member"
+    }
+    else {
+        $text = $text.Replace($oldMember, $newMember)
+        Write-Patched $interfaceFilePath $text $interface.Bom
+        $patched += $interfaceFilePath
     }
 }
 

@@ -52,7 +52,7 @@ namespace MicSwitch.Prism
 
         public Version LatestAppliedVersion => new Version(0, 0, 0, 0);
 
-        public Version LatestVersion => null;
+        public string LatestVersion => null;
 
         public IPoeUpdateInfo LatestUpdate => null;
 
