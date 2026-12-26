@@ -29,7 +29,10 @@ namespace MicSwitch.MainWindow.ViewModels
     {
         private static readonly IFluentLog Log = typeof(NotificationOutputDeviceSelectorViewModel).PrepareLogger();
 
-        private static readonly TimeSpan ThrottlingTimeout = TimeSpan.FromMilliseconds(100);
+        // Distinct from ConfigPersistence.ThrottlingTimeout (config saves): this debounces the
+        // device-list refresh (the retry timer plus device add/remove/state-change events), so it
+        // is deliberately shorter - the list should react to a plug/unplug quickly
+        private static readonly TimeSpan DeviceListRefreshThrottlingTimeout = TimeSpan.FromMilliseconds(100);
         private static readonly TimeSpan RetryTimeout = TimeSpan.FromSeconds(60);
 
         private readonly IAudioPlayer audioPlayer;
@@ -61,7 +64,7 @@ namespace MicSwitch.MainWindow.ViewModels
                     notificationClient.WhenDeviceAdded.Do(deviceId => Log.Debug(() => $"[Notification] Device added, id: {deviceId}")).ToUnit(),
                     notificationClient.WhenDeviceStateChanged.Do(x => Log.Debug(() => $"[Notification] Device state changed, id: {x.deviceId}, state: {x.newState}")).ToUnit(),
                     notificationClient.WhenDeviceRemoved.Do(deviceId => Log.Debug(() => $"[Notification] Device removed, id: {deviceId}")).ToUnit())
-                .Throttle(ThrottlingTimeout)
+                .Throttle(DeviceListRefreshThrottlingTimeout)
                 .RetryWithDelay(RetryTimeout)
                 .SubscribeSafe(HandleDevicesUpdate, Log.HandleException)
                 .AddTo(Anchors);
@@ -103,8 +106,18 @@ namespace MicSwitch.MainWindow.ViewModels
 
         public void SelectById(string deviceId)
         {
-            if (string.IsNullOrEmpty(deviceId) || SelectedItem?.Id == deviceId)
+            if (SelectedItem?.Id == deviceId)
             {
+                return;
+            }
+
+            if (string.IsNullOrEmpty(deviceId))
+            {
+                // No stored id: the effective selection is the default device. Leaving a previous
+                // selection in place would show (and a later save would persist) another target's
+                // output device for this one
+                Log.Debug("Output device id is empty, selecting the default device");
+                SelectedItem = WaveOutDevice.DefaultDevice;
                 return;
             }
 

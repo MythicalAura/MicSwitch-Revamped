@@ -8,7 +8,7 @@ namespace MicSwitch.Modularity
     ///     Device mapping rules for the notification output device list: the legacy waveOut mapper and
     ///     Core Audio do not agree on the set of render endpoints (Windows' device picker uses Core
     ///     Audio), so the selector lists the union of both, and Core Audio-only endpoints are marked
-    ///     as not playable via WaveOut (they are played via WASAPI instead).
+    ///     as not playable via WaveOut (playback falls back to the default waveOut device).
     /// </summary>
     internal static class NotificationOutputDevices
     {

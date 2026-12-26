@@ -22,8 +22,17 @@ namespace MicSwitch.Services
             devices.ToObservableChangeSet()
                 .OnItemAdded(newDevice =>
                 {
-                    Log.Debug(() => $"New device {newDevice.DeviceId} detected in All devices mode, assigning following parameters: {new {Mute, VolumePercent = Volume}}");
                     newDevice.SynchronizationIsEnabled = SynchronizationIsEnabled;
+                    if (!SynchronizationIsEnabled)
+                    {
+                        // Synchronization is off: the collection neither pushes its state to devices nor
+                        // pulls theirs back, so the new device keeps its own state instead of inheriting a
+                        // snapshot it would never receive updates for
+                        Log.Debug(() => $"New device {newDevice.DeviceId} detected in All devices mode, synchronization is disabled, keeping its own state");
+                        return;
+                    }
+
+                    Log.Debug(() => $"New device {newDevice.DeviceId} detected in All devices mode, assigning following parameters: {new {Mute, VolumePercent = Volume}}");
                     if (Mute != null)
                     {
                         SetMuteSafe(Log, newDevice, Mute);
@@ -59,12 +68,14 @@ namespace MicSwitch.Services
             devices.ToObservableChangeSet()
                 .WhenPropertyChanged(x => x.Mute, notifyOnInitialValue: false)
                 .Do(x => Log.Debug(() => $"Device {x.Sender} {nameof(x.Sender.Mute)} has changed to {x.Value}"))
+                .Where(_ => SynchronizationIsEnabled)
                 .Subscribe(x => { Mute = x.Value; }, Log.HandleUiException)
                 .AddTo(Anchors);
 
             devices.ToObservableChangeSet()
                 .WhenPropertyChanged(x => x.Volume, notifyOnInitialValue: false)
                 .Do(x => Log.Debug(() => $"Device {x.Sender} {nameof(x.Sender.Volume)} has changed to {x.Value}"))
+                .Where(_ => SynchronizationIsEnabled)
                 .Subscribe(x => { Volume = x.Value; }, Log.HandleUiException)
                 .AddTo(Anchors);
 

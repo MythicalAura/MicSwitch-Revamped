@@ -103,6 +103,43 @@ namespace MicSwitch.Tests.Services
         }
 
         [Test]
+        public void ShouldNotPropagateDeviceChangesBackWhenSynchronizationIsDisabled()
+        {
+            // The device -> controller direction is gated the same way as the controller ->
+            // device direction: with synchronization disabled the collection must not rewrite
+            // its own Mute/Volume from a device that changes behind its back
+            // (SynchronizationIsEnabled defaults to false)
+            var device = CreateDevice("dev-1");
+            devices.Add(device);
+
+            device.Mute = true;
+            device.Volume = 0.3f;
+            controller.Mute.ShouldBeNull();
+            controller.Volume.ShouldBeNull();
+
+            // once synchronization is on, the same changes propagate again
+            controller.SynchronizationIsEnabled = true;
+            device.Mute = false;
+            controller.Mute.ShouldBe(false);
+        }
+
+        [Test]
+        public void ShouldNotApplyCollectionStateToNewlyJoinedDeviceWhenSynchronizationIsDisabled()
+        {
+            // A device joining while synchronization is off keeps its own state: the collection
+            // neither pushes its snapshot to the new device nor would it receive updates for it
+            controller.Mute = true;
+            controller.Volume = 0.5f;
+
+            var device = CreateDevice("dev-1");
+            devices.Add(device);
+
+            device.SynchronizationIsEnabled.ShouldBeFalse();
+            device.Mute.ShouldBeNull();
+            device.Volume.ShouldBeNull();
+        }
+
+        [Test]
         public void ShouldAggregateIsConnectedFromDevices()
         {
             controller.IsConnected.ShouldBeFalse();

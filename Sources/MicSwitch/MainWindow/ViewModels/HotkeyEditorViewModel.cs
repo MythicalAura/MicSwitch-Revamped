@@ -69,7 +69,10 @@ namespace MicSwitch.MainWindow.ViewModels
                 Log.Error($"Failed to parse config hotkeys: {config}", e);
                 Key = HotkeyGesture.Empty;
                 AlternativeKey = HotkeyGesture.Empty;
+                // Fall back to the default-off flags like the rest of the slot: a partially
+                // parsed entry would otherwise keep whatever the editor had before
                 SuppressKey = false;
+                IgnoreModifiers = false;
             }
         }
     }

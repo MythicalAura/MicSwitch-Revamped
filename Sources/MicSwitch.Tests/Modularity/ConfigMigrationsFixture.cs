@@ -90,8 +90,9 @@ namespace MicSwitch.Tests.Modularity
         }
 
         [Test]
-        public void ShouldNotMigrateHotkeysWhenSuppressHotkeyIsMissing()
+        public void ShouldNotMigrateHotkeysWhenAllLegacyFieldsAreMissing()
         {
+            // The gate checks every legacy field: a config without any of them is up-to-date
             var mainProvider = CreateProvider(new MicSwitchConfig());
             var hotkeyProvider = CreateProvider(new MicSwitchHotkeyConfig());
 
@@ -99,6 +100,28 @@ namespace MicSwitch.Tests.Modularity
 
             mainProvider.Verify(x => x.Save(It.IsAny<MicSwitchConfig>()), Times.Never);
             hotkeyProvider.Verify(x => x.Save(It.IsAny<MicSwitchHotkeyConfig>()), Times.Never);
+        }
+
+        [Test]
+        public void ShouldMigrateHotkeysWhenOnlyGestureIsPresent()
+        {
+            // A hand-edited config may carry the gesture without the suppress flag: the gate must
+            // not strand it (it used to be keyed on the SuppressHotkey sentinel alone)
+            var mainConfig = new MicSwitchConfig
+            {
+                MicrophoneHotkey = "F13"
+            };
+            var mainProvider = CreateProvider(mainConfig);
+            var hotkeyProvider = CreateProvider(new MicSwitchHotkeyConfig());
+
+            ConfigMigrations.ActualizeHotkeyConfig(log, mainProvider.Object, hotkeyProvider.Object);
+
+            hotkeyProvider.Verify(x => x.Save(It.Is<MicSwitchHotkeyConfig>(c =>
+                c.Hotkey != null &&
+                c.Hotkey.Key == "F13" &&
+                // no explicit choice was ever stored: the suppress default is off (v0.1.4+)
+                c.Hotkey.Suppress == false)), Times.Once);
+            mainProvider.Verify(x => x.Save(It.Is<MicSwitchConfig>(c => c.MicrophoneHotkey == null)), Times.Once);
         }
 
         [Test]
@@ -276,8 +299,9 @@ namespace MicSwitch.Tests.Modularity
         }
 
         [Test]
-        public void ShouldNotMigrateOverlayWhenBoundsAreMissing()
+        public void ShouldNotMigrateOverlayWhenAllLegacyFieldsAreMissing()
         {
+            // The gate checks every legacy field: a config without any of them is up-to-date
             var mainProvider = CreateProvider(new MicSwitchConfig());
             var overlayProvider = CreateProvider(new MicSwitchOverlayConfig());
 
@@ -285,6 +309,52 @@ namespace MicSwitch.Tests.Modularity
 
             mainProvider.Verify(x => x.Save(It.IsAny<MicSwitchConfig>()), Times.Never);
             overlayProvider.Verify(x => x.Save(It.IsAny<MicSwitchOverlayConfig>()), Times.Never);
+        }
+
+        [Test]
+        public void ShouldMigrateOverlayWhenOnlyIconIsPresent()
+        {
+            // The gate used to be keyed on the OverlayBounds sentinel alone: an icon-only
+            // (hand-edited) config would strand the icon forever
+            var icon = new byte[] { 1, 2, 3 };
+            var mainConfig = new MicSwitchConfig
+            {
+                MicrophoneIcon = icon
+            };
+            var mainProvider = CreateProvider(mainConfig);
+            var overlayProvider = CreateProvider(new MicSwitchOverlayConfig());
+
+            ConfigMigrations.ActualizeOverlayConfig(log, mainProvider.Object, overlayProvider.Object);
+
+            overlayProvider.Verify(x => x.Save(It.Is<MicSwitchOverlayConfig>(c =>
+                c.MicrophoneIcon != null &&
+                c.MicrophoneIcon.SequenceEqual(icon))), Times.Once);
+            mainProvider.Verify(x => x.Save(It.Is<MicSwitchConfig>(c => c.MicrophoneIcon == null)), Times.Once);
+        }
+
+        [Test]
+        public void ShouldCopyOverlayLocationAndSizeInsteadOfDroppingThem()
+        {
+            // The wider gate lets location/size-only configs through: they move into the overlay
+            // config as-is instead of being silently cleared
+            var mainConfig = new MicSwitchConfig
+            {
+                OverlayLocation = new System.Windows.Point(100, 200),
+                OverlaySize = new System.Windows.Size(300, 100)
+            };
+            var mainProvider = CreateProvider(mainConfig);
+            var overlayProvider = CreateProvider(new MicSwitchOverlayConfig());
+
+            ConfigMigrations.ActualizeOverlayConfig(log, mainProvider.Object, overlayProvider.Object);
+
+            overlayProvider.Verify(x => x.Save(It.Is<MicSwitchOverlayConfig>(c =>
+                c.OverlayLocation.HasValue &&
+                c.OverlayLocation.Value.Equals(new System.Windows.Point(100, 200)) &&
+                c.OverlaySize.HasValue &&
+                c.OverlaySize.Value.Equals(new System.Windows.Size(300, 100)))), Times.Once);
+            mainProvider.Verify(x => x.Save(It.Is<MicSwitchConfig>(c =>
+                c.OverlayLocation == null &&
+                c.OverlaySize == null)), Times.Once);
         }
 
         [Test]

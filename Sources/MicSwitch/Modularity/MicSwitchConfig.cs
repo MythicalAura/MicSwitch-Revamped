@@ -28,6 +28,12 @@ namespace MicSwitch.Modularity
         [Obsolete("Replaced with Notifications")]
         public TwoStateNotification? Notification { get; set; }
         
+        /// <summary>
+        ///     The global notification sounds. A non-nullable value type: Json.NET rejects an explicit
+        ///     JSON null for it by default (the whole config load fails and falls back to defaults), so
+        ///     the null-tolerant handling keeps the initializer's defaults instead of losing the file.
+        /// </summary>
+        [JsonProperty(NullValueHandling = NullValueHandling.Ignore)]
         public TwoStateNotification Notifications { get; set; } = new TwoStateNotification
         {
             On = "Beep300",

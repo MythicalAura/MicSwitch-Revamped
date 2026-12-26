@@ -9,7 +9,6 @@ namespace MicSwitch.MainWindow.ViewModels;
 
 internal abstract class MediaControllerBase<TConfig> : DisposableReactiveObjectWithLogger, IMediaController where TConfig : IPoeEyeConfig
 {
-    protected static readonly TimeSpan ConfigThrottlingTimeout = TimeSpan.FromMilliseconds(250);
     private static readonly Binder<MediaControllerBase<TConfig>> Binder = new();
 
     private readonly IMMDeviceControllerEx deviceController;
@@ -172,13 +171,13 @@ internal abstract class MediaControllerBase<TConfig> : DisposableReactiveObjectW
             .AddTo(owner.Anchors);
 
         result.ObservableForProperty(x => x.Properties, skipInitial: true)
-            .Throttle(ConfigThrottlingTimeout)
+            .Throttle(ConfigPersistence.ThrottlingTimeout)
             .ObserveOn(owner.uiScheduler)
             .SubscribeSafe(() =>
             {
                 var hotkeyConfig = owner.hotkeyConfigProvider.ActualConfig.CloneJson();
                 consumer(hotkeyConfig, result.Properties);
-                owner.hotkeyConfigProvider.Save(hotkeyConfig);
+                ConfigPersistence.SaveIfChanged(owner.hotkeyConfigProvider, hotkeyConfig, owner.Log, "Hotkey configuration");
             }, owner.Log.HandleUiException)
             .AddTo(owner.Anchors);
 

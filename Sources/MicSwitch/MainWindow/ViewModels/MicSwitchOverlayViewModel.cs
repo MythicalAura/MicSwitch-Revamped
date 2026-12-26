@@ -11,7 +11,6 @@ namespace MicSwitch.MainWindow.ViewModels
     internal sealed class MicSwitchOverlayViewModel : OverlayViewModelBase, IMicSwitchOverlayViewModel
     {
         private static readonly Binder<MicSwitchOverlayViewModel> Binder = new();
-        private static readonly TimeSpan ConfigThrottlingTimeout = TimeSpan.FromMilliseconds(250);
         
         private readonly IConfigProvider<MicSwitchOverlayConfig> configProvider;
         private readonly IImageProvider imageProvider;
@@ -112,7 +111,7 @@ namespace MicSwitch.MainWindow.ViewModels
                             this.ObservableForProperty(x => x.IsEnabled, skipInitial: true).ToUnit(),
                             this.ObservableForProperty(x => x.IsLocked, skipInitial: true).ToUnit())
                         .SkipUntil(WhenLoaded)
-                        .Throttle(ConfigThrottlingTimeout)
+                        .Throttle(ConfigPersistence.ThrottlingTimeout)
                         .ObserveOn(uiScheduler)
                         .SubscribeSafe(SaveConfig, Log.HandleUiException)
                         .AddTo(Anchors);
@@ -142,7 +141,9 @@ namespace MicSwitch.MainWindow.ViewModels
             var config = configProvider.ActualConfig.CloneJson();
             SavePropertiesToConfig(config);
             config.OverlayVisibilityMode = OverlayVisibilityMode;
-            configProvider.Save(config);
+            // Values applied from the config itself (e.g. a config-change reload) serialize
+            // identically to it - skip the redundant write and any resulting feedback loop
+            ConfigPersistence.SaveIfChanged(configProvider, config, Log, "Overlay configuration");
         }
 
         private void LoadConfig(MicSwitchOverlayConfig config)

@@ -1,6 +1,5 @@
 ﻿using AutoCompleteTextBox.Editors;
 using MicSwitch.MainWindow.Models;
-using Newtonsoft.Json;
 using MicSwitch.Modularity;
 using MicSwitch.Services;
 using NAudio.CoreAudioApi;
@@ -16,13 +15,6 @@ internal sealed class MicrophoneControllerViewModel : MediaControllerBase<MicSwi
 
     private readonly List<(Func<DeviceHotkeyBindings, HotkeyConfig> Get, Action<DeviceHotkeyBindings, HotkeyConfig> Set, IHotkeyEditorViewModel Editor)> hotkeySlots = new();
     private readonly ObservableCollection<MMDeviceId> selectableDevices = new();
-
-    // Guards the save path while the editors are being reloaded after a device switch or a config save,
-    // so reloading never feeds back into a config write
-    private bool reloadingHotkeys;
-
-    // Same guard for the mute mode / initial state editors
-    private bool reloadingDeviceMode;
 
     public MicrophoneControllerViewModel(
         IMMCaptureDeviceProvider deviceProvider,
@@ -71,7 +63,7 @@ internal sealed class MicrophoneControllerViewModel : MediaControllerBase<MicSwi
         // operators, so running these pipelines on worker threads races them against each other
         // (and against the UI thread's own saves)
         Observable.Merge(hotkeySlots.Select(slot => slot.Editor.ObservableForProperty(x => x.Properties, skipInitial: true).ToUnit()))
-            .Throttle(ConfigThrottlingTimeout)
+            .Throttle(ConfigPersistence.ThrottlingTimeout)
             .ObserveOn(uiScheduler)
             .SubscribeSafe(() => SaveDeviceHotkeyBindings(), Log.HandleUiException)
             .AddTo(Anchors);
@@ -127,7 +119,7 @@ internal sealed class MicrophoneControllerViewModel : MediaControllerBase<MicSwi
                 this.ObservableForProperty(x => x.MuteMode, skipInitial: true).ToUnit(),
                 this.ObservableForProperty(x => x.IsEnabled, skipInitial: true).ToUnit(),
                 this.ObservableForProperty(x => x.InitialMicrophoneState, skipInitial: true).ToUnit())
-            .Throttle(ConfigThrottlingTimeout)
+            .Throttle(ConfigPersistence.ThrottlingTimeout)
             .ObserveOn(uiScheduler)
             .SubscribeSafe(() => SaveDeviceModeSettings(), Log.HandleUiException)
             .AddTo(Anchors);
@@ -136,7 +128,7 @@ internal sealed class MicrophoneControllerViewModel : MediaControllerBase<MicSwi
                 this.ObservableForProperty(x => x.DeviceId, skipInitial: true).ToUnit(),
                 this.ObservableForProperty(x => x.Volume, skipInitial: true).ToUnit(),
                 this.ObservableForProperty(x => x.VolumeControlIsEnabled, skipInitial: true).ToUnit())
-            .Throttle(ConfigThrottlingTimeout)
+            .Throttle(ConfigPersistence.ThrottlingTimeout)
             .ObserveOn(uiScheduler)
             .SubscribeSafe(() =>
             {
@@ -144,7 +136,7 @@ internal sealed class MicrophoneControllerViewModel : MediaControllerBase<MicSwi
                 config.MicrophoneLineId = DeviceId;
                 config.VolumeControlEnabled = VolumeControlIsEnabled;
                 config.Volume = VolumeControlIsEnabled ? Volume : null;
-                configProvider.Save(config);
+                ConfigPersistence.SaveIfChanged(configProvider, config, Log, "Device / volume settings");
             }, Log.HandleUiException)
             .AddTo(Anchors);
 
@@ -217,17 +209,9 @@ internal sealed class MicrophoneControllerViewModel : MediaControllerBase<MicSwi
     private void ReloadDeviceHotkeyEditors()
     {
         var entry = CurrentDeviceBindings();
-        reloadingHotkeys = true;
-        try
+        foreach (var slot in hotkeySlots)
         {
-            foreach (var slot in hotkeySlots)
-            {
-                slot.Editor.Load(slot.Get(entry ?? new DeviceHotkeyBindings()));
-            }
-        }
-        finally
-        {
-            reloadingHotkeys = false;
+            slot.Editor.Load(slot.Get(entry ?? new DeviceHotkeyBindings()));
         }
     }
 
@@ -246,7 +230,7 @@ internal sealed class MicrophoneControllerViewModel : MediaControllerBase<MicSwi
 
     private void SaveDeviceHotkeyBindings()
     {
-        if (reloadingHotkeys || DeviceId.IsEmpty)
+        if (DeviceId.IsEmpty)
         {
             return;
         }
@@ -263,29 +247,32 @@ internal sealed class MicrophoneControllerViewModel : MediaControllerBase<MicSwi
 
         var config = hotkeyConfigProvider.ActualConfig.CloneJson();
         var bindings = config.DeviceHotkeys ??= new Dictionary<string, DeviceHotkeyBindings>();
-        var hasEntry = bindings.TryGetValue(DeviceId.LineId, out var entry);
 
         if (!anyBound)
         {
-            if (hasEntry)
+            if (bindings.TryGetValue(DeviceId.LineId, out var existing))
             {
                 // All gestures for this device were cleared: drop the entry instead of storing "None"s
                 bindings.Remove(DeviceId.LineId);
-                hotkeyConfigProvider.Save(config);
+                ConfigPersistence.SaveIfChanged(hotkeyConfigProvider, config, Log, "Per-device hotkey bindings");
                 Log.Debug(() => $"Per-device hotkey bindings of '{DeviceId.LineId}' were cleared (no gestures left)");
             }
 
             return;
         }
 
-        entry ??= new DeviceHotkeyBindings();
+        if (!bindings.TryGetValue(DeviceId.LineId, out var entry))
+        {
+            entry = new DeviceHotkeyBindings();
+        }
+
         foreach (var slot in hotkeySlots)
         {
             slot.Set(entry, slot.Editor.Properties);
         }
 
         bindings[DeviceId.LineId] = entry;
-        hotkeyConfigProvider.Save(config);
+        ConfigPersistence.SaveIfChanged(hotkeyConfigProvider, config, Log, "Per-device hotkey bindings");
     }
 
     private void ResetAllHotkeys()
@@ -303,36 +290,23 @@ internal sealed class MicrophoneControllerViewModel : MediaControllerBase<MicSwi
     /// </summary>
     private void ReloadDeviceModeSettings()
     {
-        reloadingDeviceMode = true;
-        try
-        {
-            var config = hotkeyConfigProvider.ActualConfig;
-            var muteMode = DeviceModePolicy.GetMuteMode(config, DeviceId.LineId);
-            var initialState = DeviceModePolicy.GetInitialMicrophoneState(config, DeviceId.LineId);
-            Log.Debug($"Applying mute mode/initial state for '{DeviceId}' (global defaults: {DeviceModePolicy.IsGlobalTarget(DeviceId.LineId)}): mode={muteMode}, state={initialState}");
-            MuteMode = muteMode;
-            InitialMicrophoneState = initialState;
-        }
-        finally
-        {
-            reloadingDeviceMode = false;
-        }
+        var config = hotkeyConfigProvider.ActualConfig;
+        var muteMode = DeviceModePolicy.GetMuteMode(config, DeviceId.LineId);
+        var initialState = DeviceModePolicy.GetInitialMicrophoneState(config, DeviceId.LineId);
+        Log.Debug($"Applying mute mode/initial state for '{DeviceId}' (global defaults: {DeviceModePolicy.IsGlobalTarget(DeviceId.LineId)}): mode={muteMode}, state={initialState}");
+        MuteMode = muteMode;
+        InitialMicrophoneState = initialState;
     }
 
     /// <summary>
     ///     Persists the mute mode and initial state currently shown in the UI: the selected
     ///     device's own overrides, or the global values when the selection is empty / "All devices".
-    ///     Overrides equal to the global values are not stored (null means "use the global").
+    ///     Overrides equal to the global values are not stored (null means "use the global"). The
+    ///     write goes through <see cref="ConfigPersistence.SaveIfChanged"/> so a reload that applied
+    ///     the config's own values never feeds back into a redundant save.
     /// </summary>
     private void SaveDeviceModeSettings()
     {
-        if (reloadingDeviceMode)
-        {
-            // The values were just applied from the config itself - nothing was changed by the user
-            Log.Debug("Mute mode/initial state reload is in progress, skipping save");
-            return;
-        }
-
         var hotkeyConfig = hotkeyConfigProvider.ActualConfig.CloneJson();
         if (DeviceModePolicy.IsGlobalTarget(DeviceId.LineId))
         {
@@ -362,15 +336,7 @@ internal sealed class MicrophoneControllerViewModel : MediaControllerBase<MicSwi
         }
 
         hotkeyConfig.EnableAdvancedHotkeys = IsEnabled;
-        if (JsonConvert.SerializeObject(hotkeyConfig) == JsonConvert.SerializeObject(hotkeyConfigProvider.ActualConfig))
-        {
-            // The values were applied from the config itself (e.g. a device switch reload) -
-            // skip the redundant write and any resulting feedback loop
-            Log.Debug("Mute mode/initial state are unchanged, skipping save");
-            return;
-        }
-
-        hotkeyConfigProvider.Save(hotkeyConfig);
+        ConfigPersistence.SaveIfChanged(hotkeyConfigProvider, hotkeyConfig, Log, "Mute mode/initial state");
     }
 
     private static bool HasGestureBindings(DeviceHotkeyBindings entry)

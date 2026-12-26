@@ -47,25 +47,33 @@ namespace MicSwitch.Modularity
         /// <summary>
         ///     Migrates the obsolete hotkey fields of the main config
         ///     (<see cref="MicSwitchConfig.MicrophoneHotkey"/> &amp; co.) into <see cref="MicSwitchHotkeyConfig"/>.
+        ///     Gated on the presence of ANY legacy field: a hand-edited config may carry only some of
+        ///     them (e.g. a gesture without the suppress flag), and gating on a single sentinel would
+        ///     strand the rest forever.
         /// </summary>
         internal static void ActualizeHotkeyConfig(IFluentLog log, IConfigProvider<MicSwitchConfig> mainConfigProvider, IConfigProvider<MicSwitchHotkeyConfig> hotkeyConfigProvider)
         {
             log.Debug($"Actualizing configuration format of {hotkeyConfigProvider}");
 
             var mainConfig = mainConfigProvider.ActualConfig.CloneJson();
-            if (mainConfig.SuppressHotkey == null)
+            if (mainConfig.MicrophoneHotkey == null &&
+                mainConfig.MicrophoneHotkeyAlt == null &&
+                mainConfig.SuppressHotkey == null &&
+                mainConfig.MuteMode == null)
             {
                 log.Debug("Main configuration is up-to-date");
                 return;
             }
 
-            log.Warn($"Main configuration is obsolete, converting to a newer format: {new {mainConfig.MicrophoneHotkey, mainConfig.MicrophoneHotkeyAlt, mainConfig.SuppressHotkey}}");
+            log.Warn($"Main configuration is obsolete, converting to a newer format: {new {mainConfig.MicrophoneHotkey, mainConfig.MicrophoneHotkeyAlt, mainConfig.SuppressHotkey, mainConfig.MuteMode}}");
             var config = hotkeyConfigProvider.ActualConfig.CloneJson();
             config.Hotkey = new HotkeyConfig()
             {
                 Key = mainConfig.MicrophoneHotkey,
                 AlternativeKey = mainConfig.MicrophoneHotkeyAlt,
-                Suppress = mainConfig.SuppressHotkey ?? true
+                // The suppress default follows the current HotkeyConfig default (off): a legacy file
+                // without the flag never carried an explicit choice
+                Suppress = mainConfig.SuppressHotkey ?? false
             };
             if (mainConfig.MuteMode != null)
             {
@@ -189,19 +197,28 @@ namespace MicSwitch.Modularity
 
         /// <summary>
         ///     Migrates the obsolete overlay fields of the main config into <see cref="MicSwitchOverlayConfig"/>.
+        ///     Gated on the presence of ANY legacy field: a hand-edited config may carry only some of
+        ///     them (e.g. an icon without bounds), and gating on a single sentinel would strand the
+        ///     rest forever.
         /// </summary>
         internal static void ActualizeOverlayConfig(IFluentLog log, IConfigProvider<MicSwitchConfig> mainConfigProvider, IConfigProvider<MicSwitchOverlayConfig> overlayConfigProvider)
         {
             log.Debug($"Actualizing configuration format of {overlayConfigProvider}");
 
             var mainConfig = mainConfigProvider.ActualConfig.CloneJson();
-            if (mainConfig.OverlayBounds == null)
+            if (mainConfig.OverlayBounds == null &&
+                mainConfig.OverlayEnabled == null &&
+                mainConfig.OverlayOpacity == null &&
+                mainConfig.OverlayLocation == null &&
+                mainConfig.OverlaySize == null &&
+                mainConfig.MicrophoneIcon == null &&
+                mainConfig.MutedMicrophoneIcon == null)
             {
                 log.Debug("Main configuration is up-to-date");
                 return;
             }
 
-            log.Warn($"Main configuration is obsolete, converting to a newer format: {new {mainConfig.OverlayBounds, mainConfig.OverlayEnabled}}");
+            log.Warn($"Main configuration is obsolete, converting to a newer format: {new {mainConfig.OverlayBounds, mainConfig.OverlayEnabled, mainConfig.OverlayOpacity, mainConfig.OverlayLocation, mainConfig.OverlaySize, mainConfig.MicrophoneIcon, mainConfig.MutedMicrophoneIcon}}");
             var config = overlayConfigProvider.ActualConfig.CloneJson();
             if (mainConfig.OverlayBounds != null)
             {
@@ -216,6 +233,18 @@ namespace MicSwitch.Modularity
             if (mainConfig.OverlayOpacity != null)
             {
                 config.OverlayOpacity = mainConfig.OverlayOpacity.Value;
+            }
+
+            // The pre-bounds layout fields move into the overlay config as-is instead of being
+            // dropped: the wider gate lets location/size-only configs through
+            if (mainConfig.OverlayLocation != null)
+            {
+                config.OverlayLocation = mainConfig.OverlayLocation.Value;
+            }
+
+            if (mainConfig.OverlaySize != null)
+            {
+                config.OverlaySize = mainConfig.OverlaySize.Value;
             }
 
             if (mainConfig.MicrophoneIcon != null)

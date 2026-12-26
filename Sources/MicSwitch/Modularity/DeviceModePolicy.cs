@@ -1,5 +1,4 @@
 using MicSwitch.MainWindow.Models;
-using PoeShared.Audio.Models;
 
 namespace MicSwitch.Modularity
 {
@@ -13,10 +12,11 @@ namespace MicSwitch.Modularity
         /// <summary>
         ///     True when the given id names no real device line: an empty id or the "All devices"
         ///     pseudo-device. Such selections edit the global defaults, never a per-device entry.
+        ///     Delegates to the shared <see cref="DeviceSelection"/> rule.
         /// </summary>
         public static bool IsGlobalTarget(string lineId)
         {
-            return string.IsNullOrEmpty(lineId) || lineId == MMDeviceId.All.LineId;
+            return DeviceSelection.IsGlobalTarget(lineId);
         }
 
         /// <summary>

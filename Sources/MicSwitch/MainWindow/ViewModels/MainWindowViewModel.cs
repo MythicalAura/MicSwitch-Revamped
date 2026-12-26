@@ -8,7 +8,6 @@ using Microsoft.Win32;
 using MicSwitch.MainWindow.Models;
 using MicSwitch.Modularity;
 using MicSwitch.Services;
-using Newtonsoft.Json;
 using PoeShared.Audio.Services;
 using PoeShared.Squirrel.Updater;
 using Application = System.Windows.Application;
@@ -20,7 +19,6 @@ namespace MicSwitch.MainWindow.ViewModels
     {
         private static readonly IFluentLog Log = typeof(MainWindowViewModel).PrepareLogger();
 
-        private static readonly TimeSpan ConfigThrottlingTimeout = TimeSpan.FromMilliseconds(250);
         private static readonly string ExplorerExecutablePath = Environment.ExpandEnvironmentVariables(@"%WINDIR%\explorer.exe");
         private static readonly Process CurrentProcess = Process.GetCurrentProcess();
         
@@ -35,10 +33,6 @@ namespace MicSwitch.MainWindow.ViewModels
         private readonly IStartupManager startupManager;
         private readonly IAppArguments appArguments;
         private readonly IApplicationAccessor applicationAccessor;
-
-        // Guards the save path while the notification UI is being reloaded after a device switch
-        // or a config save, so reloading never feeds back into a config write
-        private bool reloadingNotifications;
 
         private static readonly Binder<MainWindowViewModel> Binder = new();
 
@@ -69,7 +63,7 @@ namespace MicSwitch.MainWindow.ViewModels
             IRandomNumberGenerator rng,
             [Dependency(WellKnownSchedulers.UI)] IScheduler uiScheduler)
         {
-            Title = $"{(appArguments.IsDebugMode ? "[D] " : string.Empty)}{(appArguments.IsIsolated() ? $"[ISOLATED:{appArguments.Profile}] " : string.Empty)}{appArguments.AppName} v{FormatVersion(appArguments.Version)}";
+            Title = $"{(appArguments.IsDebugMode ? "[D] " : string.Empty)}{(appArguments.IsIsolated() ? $"[ISOLATED:{appArguments.Profile}] " : string.Empty)}{appArguments.AppName} v{PublicVersion.Format(appArguments.Version)}";
 
             this.appArguments = appArguments;
             this.applicationAccessor = applicationAccessor;
@@ -141,7 +135,7 @@ namespace MicSwitch.MainWindow.ViewModels
                     AudioSelectorWhenUnmuted.ObservableForProperty(x => x.SelectedValue, skipInitial: true).ToUnit(),
                     WaveOutDeviceSelector.ObservableForProperty(x => x.SelectedItem, skipInitial: true).ToUnit(),
                     this.ObservableForProperty(x => x.AudioNotificationVolume, skipInitial: true).ToUnit())
-                .Throttle(ConfigThrottlingTimeout)
+                .Throttle(ConfigPersistence.ThrottlingTimeout)
                 // On the UI scheduler like every other config pipeline: the save cascades
                 // synchronously through the config provider's events, and a worker-thread save
                 // racing the other pipelines interleaved its stale clone with newer writes
@@ -212,7 +206,7 @@ namespace MicSwitch.MainWindow.ViewModels
                     this.ObservableForProperty(x => x.Top, skipInitial: true).ToUnit(),
                     this.ObservableForProperty(x => x.Left, skipInitial: true).ToUnit(),
                     this.ObservableForProperty(x => x.StartMinimized, skipInitial: true).ToUnit())
-                .Throttle(ConfigThrottlingTimeout)
+                .Throttle(ConfigPersistence.ThrottlingTimeout)
                 .ObserveOn(uiScheduler)
                 .SubscribeSafe(() =>
                 {
@@ -220,14 +214,10 @@ namespace MicSwitch.MainWindow.ViewModels
                     config.StartMinimized = StartMinimized;
                     config.MinimizeOnClose = MinimizeOnClose;
                     config.MainWindowBounds = new Rect(Left, Top, Width, Height);
-                    if (JsonConvert.SerializeObject(config) == JsonConvert.SerializeObject(configProvider.ActualConfig))
-                    {
-                        // Config values were applied from the config file itself (e.g. window bounds round-trip) -
-                        // nothing actually changed, skip the redundant write and any resulting feedback loop.
-                        Log.Debug("Main configuration is unchanged, skipping save");
-                        return;
-                    }
-                    configProvider.Save(config);
+                    // Config values were applied from the config file itself (e.g. window bounds
+                    // round-trip) - nothing actually changed, skip the redundant write and any
+                    // resulting feedback loop
+                    ConfigPersistence.SaveIfChanged(configProvider, config, Log, "Main configuration");
                 }, Log.HandleUiException)
                 .AddTo(Anchors);
 
@@ -278,17 +268,6 @@ namespace MicSwitch.MainWindow.ViewModels
             paletteHelper.SetTheme(theme);
             
             Binder.Attach(this).AddTo(Anchors);
-        }
-
-        /// <summary>
-        ///     Renders the assembly version without a redundant trailing .0 revision (0.1.1.0 -> 0.1.1);
-        ///     all four segments are kept when the revision is meaningful
-        /// </summary>
-        private static string FormatVersion(Version version)
-        {
-            return version.Revision == 0
-                ? $"{version.Major}.{version.Minor}.{version.Build}"
-                : version.ToString();
         }
 
         public bool IsElevated => appArguments.IsElevated;
@@ -377,43 +356,33 @@ namespace MicSwitch.MainWindow.ViewModels
         /// <summary>
         ///     Loads the notification settings of the currently selected device into the UI: the
         ///     device's own entry, or the global defaults when it has none (or the selection is
-        ///     empty / "All devices").
+        ///     empty / "All devices"). The throttled save pipeline fires after this reload finished
+        ///     and skips the write through <see cref="ConfigPersistence.SaveIfChanged"/>: the values
+        ///     applied from the config serialize identically to it, so reloading never feeds back
+        ///     into a config write.
         /// </summary>
         private void ReloadNotificationUi()
         {
-            reloadingNotifications = true;
-            try
-            {
-                var deviceId = MicrophoneController.DeviceId;
-                var config = configProvider.ActualConfig;
-                var settings = DeviceNotificationPolicy.GetEffective(config, deviceId.LineId);
-                var outputDeviceId = DeviceNotificationPolicy.GetOutputDeviceId(config, deviceId.LineId);
-                Log.Debug($"Applying notification settings for '{deviceId}' (global defaults: {DeviceNotificationPolicy.IsGlobalTarget(deviceId.LineId)}): on={settings.On}, off={settings.Off}, volume={settings.Volume}, output={outputDeviceId}");
-                AudioSelectorWhenUnmuted.SelectedValue = settings.On;
-                AudioSelectorWhenMuted.SelectedValue = settings.Off;
-                AudioNotificationVolume = settings.Volume;
-                WaveOutDeviceSelector.SelectById(outputDeviceId);
-            }
-            finally
-            {
-                reloadingNotifications = false;
-            }
+            var deviceId = MicrophoneController.DeviceId;
+            var config = configProvider.ActualConfig;
+            var settings = DeviceNotificationPolicy.GetEffective(config, deviceId.LineId);
+            var outputDeviceId = DeviceNotificationPolicy.GetOutputDeviceId(config, deviceId.LineId);
+            Log.Debug($"Applying notification settings for '{deviceId}' (global defaults: {DeviceNotificationPolicy.IsGlobalTarget(deviceId.LineId)}): on={settings.On}, off={settings.Off}, volume={settings.Volume}, output={outputDeviceId}");
+            AudioSelectorWhenUnmuted.SelectedValue = settings.On;
+            AudioSelectorWhenMuted.SelectedValue = settings.Off;
+            AudioNotificationVolume = settings.Volume;
+            WaveOutDeviceSelector.SelectById(outputDeviceId);
         }
 
         /// <summary>
         ///     Persists the notification settings currently shown in the UI: the selected device's
         ///     own entry, or the global defaults when the selection is empty / "All devices". An
-        ///     entry that merely duplicates the global defaults is pruned instead of stored.
+        ///     entry that merely duplicates the global defaults is pruned instead of stored. The
+        ///     write goes through <see cref="ConfigPersistence.SaveIfChanged"/> so a reload that
+        ///     applied the config's own values never feeds back into a redundant save.
         /// </summary>
         private void SaveDeviceNotifications()
         {
-            if (reloadingNotifications)
-            {
-                // The UI was just reloaded from the config itself - nothing was changed by the user
-                Log.Debug("Notification settings reload is in progress, skipping save");
-                return;
-            }
-
             var deviceId = MicrophoneController.DeviceId;
             var isGlobal = DeviceNotificationPolicy.IsGlobalTarget(deviceId.LineId);
             var on = AudioSelectorWhenUnmuted.SelectedValue;
@@ -448,15 +417,7 @@ namespace MicSwitch.MainWindow.ViewModels
                 }
             }
 
-            if (JsonConvert.SerializeObject(config) == JsonConvert.SerializeObject(configProvider.ActualConfig))
-            {
-                // The values were applied from the config itself (e.g. a device switch reload) -
-                // skip the redundant write and any resulting feedback loop
-                Log.Debug("Notification settings are unchanged, skipping save");
-                return;
-            }
-
-            configProvider.Save(config);
+            ConfigPersistence.SaveIfChanged(configProvider, config, Log, "Notification settings");
         }
 
         public WindowState WindowState { get; set; }
@@ -665,13 +626,10 @@ namespace MicSwitch.MainWindow.ViewModels
         {
             Log.Info($"Showing OpenFileDialog to user");
 
-            var initialDirectory = string.Empty;
             var op = new OpenFileDialog
             {
-                Title = "Select an icon", 
-                InitialDirectory = !string.IsNullOrEmpty(initialDirectory) && Directory.Exists(initialDirectory) 
-                    ? initialDirectory
-                    : Environment.GetFolderPath(Environment.SpecialFolder.CommonPictures),
+                Title = "Select an icon",
+                InitialDirectory = Environment.GetFolderPath(Environment.SpecialFolder.CommonPictures),
                 CheckPathExists = true,
                 Multiselect = false,
                 Filter = "All supported graphics|*.jpg;*.jpeg;*.png;*.bmp;*.gif|All files|*.*"

@@ -8,7 +8,10 @@
     <OutputPath>..\bin</OutputPath>
     <Copyright>Copyright © Xab3r 2021</Copyright>
     <UseWPF>true</UseWPF>
-    <WarningsAsErrors />
+    <!-- No TreatWarningsAsErrors (the old empty <WarningsAsErrors /> was a no-op): the config
+         migrations intentionally reference obsolete config fields (CS0618) and the pinned
+         upstream packages carry NuGet audit advisories (NU1608/NU1902/NU1904) that cannot be
+         fixed without forking the submodules. Both would fail every build. -->
     <PlatformTarget>AnyCPU</PlatformTarget>
     <AppendTargetFrameworkToOutputPath>false</AppendTargetFrameworkToOutputPath>
     <AppendRuntimeIdentifierToOutputPath>false</AppendRuntimeIdentifierToOutputPath>

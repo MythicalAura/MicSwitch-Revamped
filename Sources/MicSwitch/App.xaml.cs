@@ -106,10 +106,7 @@ namespace MicSwitch
             var assemblyName = Assembly.GetExecutingAssembly().GetName();
             // Public version convention: x.y.z, the same as the window title and the release tags.
             // The revision is only rendered when it is meaningful (0.1.2.0 -> 0.1.2)
-            var version = assemblyName.Version;
-            var versionText = version.Revision == 0
-                ? $"{version.Major}.{version.Minor}.{version.Build}"
-                : version.ToString();
+            var versionText = PublicVersion.Format(assemblyName.Version);
             var title = $"{assemblyName.Name} v{versionText}";
             MessageBox.Show("Application is already running !", title, MessageBoxButton.OK, MessageBoxImage.Warning);
         }
