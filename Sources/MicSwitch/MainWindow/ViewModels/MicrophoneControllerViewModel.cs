@@ -259,7 +259,7 @@ internal sealed class MicrophoneControllerViewModel : MediaControllerBase<MicSwi
             slot => slot.Editor.Key is { IsEmpty: false } || slot.Editor.AlternativeKey is { IsEmpty: false } ||
                     // Suppress/ignore-modifiers are per-device settings as well: a slot without a
                     // gesture but with non-default flags must still be persisted
-                    !slot.Editor.SuppressKey || slot.Editor.IgnoreModifiers);
+                    slot.Editor.SuppressKey || slot.Editor.IgnoreModifiers);
 
         var config = hotkeyConfigProvider.ActualConfig.CloneJson();
         var bindings = config.DeviceHotkeys ??= new Dictionary<string, DeviceHotkeyBindings>();

@@ -69,7 +69,7 @@ namespace MicSwitch.MainWindow.ViewModels
                 Log.Error($"Failed to parse config hotkeys: {config}", e);
                 Key = HotkeyGesture.Empty;
                 AlternativeKey = HotkeyGesture.Empty;
-                SuppressKey = true;
+                SuppressKey = false;
             }
         }
     }

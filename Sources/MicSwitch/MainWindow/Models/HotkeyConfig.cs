@@ -10,6 +10,6 @@ namespace MicSwitch.MainWindow.Models
 
         public bool IgnoreModifiers { get; set; } = false;
 
-        public bool Suppress { get; set; } = true;
+        public bool Suppress { get; set; } = false;
     }
 }
