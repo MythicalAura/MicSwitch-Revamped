@@ -42,10 +42,17 @@ namespace MicSwitch.Services
                 return Task.CompletedTask;
             }
 
-            var deviceNumber = outputDevice?.DeviceNumber ?? NotificationOutputDevices.CoreAudioOnlyDeviceNumber;
+            var deviceNumber = ResolveDeviceNumber(outputDevice);
             var deviceName = outputDevice?.Name;
             Log.Debug(() => $"Playing notification '{notificationName}' ({waveData.Length}b) on output '{deviceName}' (device number: {deviceNumber}, volume: {volume})");
-            // The token gates the queued work too: an already-cancelled token never reaches PlayInternal
+            // The token gates the queued work too: an already-cancelled token must not schedule
+            // anything at all (StartNew's own cancellation transition is asynchronous, so the
+            // caller could observe a WaitingToRun task that never plays)
+            if (cancellationToken.IsCancellationRequested)
+            {
+                return Task.FromCanceled(cancellationToken);
+            }
+
             return Task.Factory.StartNew(
                 () => PlayInternal(notificationName, waveData, volume, deviceNumber, deviceName, cancellationToken),
                 cancellationToken,
@@ -172,7 +179,21 @@ namespace MicSwitch.Services
             return matchIndex < 0 ? null : devices[matchIndex];
         }
 
-        private bool TryToLoadNotification(string notificationName, out byte[] waveData)
+        /// <summary>
+        ///     Resolves the waveOut device number to play on: the selected device's number when there
+        ///     is one, otherwise the CoreAudioOnly marker (0), which PlayInternal maps to the mapper
+        ///     default. Extracted so the resolution is testable without live audio endpoints.
+        /// </summary>
+        internal static int ResolveDeviceNumber(WaveOutDevice outputDevice)
+        {
+            return outputDevice?.DeviceNumber ?? NotificationOutputDevices.CoreAudioOnlyDeviceNumber;
+        }
+
+        /// <summary>
+        ///     Loads the notification wave data, caching it by name so repeated plays of the same
+        ///     notification hit the sound library at most once. Internal for testing.
+        /// </summary>
+        internal bool TryToLoadNotification(string notificationName, out byte[] waveData)
         {
             if (knownNotifications.TryGetValue(notificationName, out waveData))
             {

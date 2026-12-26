@@ -23,36 +23,23 @@ namespace MicSwitch
         private static Mutex singleInstanceMutex;
 
         /// <summary>
-        ///     Marker the updater passes when it spawns the successor instance during a restart
-        ///     (see PoeShared.Squirrel's ApplicationUpdaterModel): the predecessor exits only after
-        ///     spawning, so the two processes briefly overlap. With the marker present, the gate
-        ///     waits for the predecessor to release the mutex instead of treating the overlap as
-        ///     a duplicate launch.
-        /// </summary>
-        private const string RestartMarker = "--restarting";
-
-        private static readonly TimeSpan RestartMutexWaitTimeout = TimeSpan.FromSeconds(15);
-        private static readonly TimeSpan RestartMutexPollInterval = TimeSpan.FromMilliseconds(250);
-
-        /// <summary>
         ///     Single-instance gate. A static constructor runs before the ApplicationBase constructor
         ///     (and therefore before IApplicationAccessor eagerly opens the exclusive ".running&lt;profile&gt;"
         ///     lock file), so a second instance of the same profile exits cleanly instead of crashing
-        ///     with an unhandled IOException.
+        ///     with an unhandled IOException. The acquisition policy itself lives in
+        ///     <see cref="SingleInstanceGate"/> (testable without a WPF Application).
         /// </summary>
         static App()
         {
             var appArguments = new AppArguments();
             var mutexId = BuildMutexId();
             var log = typeof(App).PrepareLogger();
-            var isRestart = Environment.GetCommandLineArgs()
-                .Skip(1)
-                .Any(x => string.Equals(x, RestartMarker, StringComparison.OrdinalIgnoreCase));
+            var isRestart = SingleInstanceGate.IsRestartRequested(Environment.GetCommandLineArgs());
             log.Debug($"Acquiring single-instance mutex {mutexId} (profile: {appArguments.Profile}, restart: {isRestart})...");
             singleInstanceMutex = new Mutex(false, mutexId);
             try
             {
-                if (!AcquireSingleInstanceMutex(singleInstanceMutex, isRestart, log))
+                if (!SingleInstanceGate.Acquire(singleInstanceMutex, isRestart, log))
                 {
                     log.Error($"Application is already running (profile: {appArguments.Profile}), mutex: {mutexId}");
                     ShowAlreadyRunningWarning();
@@ -67,30 +54,6 @@ namespace MicSwitch
                 // which is exactly what a single-instance check wants
                 log.Debug($"Mutex {mutexId} was abandoned, ownership was acquired", ex);
             }
-        }
-
-        private static bool AcquireSingleInstanceMutex(Mutex mutex, bool isRestart, IFluentLog log)
-        {
-            if (!isRestart)
-            {
-                // A genuine second launch must fail fast with the "already running" notice
-                return mutex.WaitOne(TimeSpan.Zero);
-            }
-
-            // Restart in progress: the predecessor spawned us and is now shutting down, so give it
-            // time to release the mutex instead of rejecting the brief overlap
-            log.Info($"Restart detected - waiting up to {RestartMutexWaitTimeout.TotalSeconds:0} s for the predecessor to release the mutex...");
-            var deadline = DateTime.UtcNow + RestartMutexWaitTimeout;
-            while (DateTime.UtcNow < deadline)
-            {
-                if (mutex.WaitOne(RestartMutexPollInterval))
-                {
-                    return true;
-                }
-            }
-
-            log.Error("Timed out waiting for the predecessor to release the mutex during restart");
-            return false;
         }
 
         private static string BuildMutexId()
